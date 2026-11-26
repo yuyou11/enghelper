@@ -1,0 +1,6 @@
+PyQt6>=6.5
+requests>=2.28
+Pillow>=9.0
+# Local handwriting OCR (PyLaia-IAM, ONNX Runtime); CPU only, no PyTorch needed.
+numpy>=1.26
+onnxruntime>=1.17

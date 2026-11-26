@@ -1,0 +1,63 @@
+# Raw upstream archives: re-fetchable with scripts/fetch_data.sh
+data/downloads/
+
+# Unmerged / intermediate upstream payloads
+data/repos/ECDICT-master/stardict.7z
+data/repos/ECDICT-master/stardict.csv
+data/repos/ECDICT-master/ecdict.csv.orig
+
+# Native KWindowShadow shim (built by desktop/scripts/build_native.sh)
+desktop/enghelper/native/*.so
+
+# Generated SQLite database (rebuild from ecdict.csv)
+data/*.db
+
+# English Vocabulary Vault downloads + merge artifacts (re-fetchable)
+data/vault/
+
+__pycache__/
+build/
+
+# Local configuration with secrets (see desktop/config.example.json)
+config.json
+
+# Local user data / dev artifacts
+data/wordbooks/
+data/ocr/_source/
+.venv/
+.ocrvenv/
+.ocrvenv-tmp/
+.pytest_cache/
+data/account.json
+data/sync.json
+.cache/
+*.pyc
+
+# Android build artifacts and signing material
+mobile/build/
+mobile/.cache/
+mobile/www/dict/
+mobile/keystore/
+dist/
+
+# Sync server databases
+server/*.db
+
+# Local IM session artifacts
+.dsh-im/
+
+# SSH keys, signing material and credentials must never enter the repository
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+id_ecdsa*
+.ssh/
+.env
+.env.*
+*.pass
+*.password

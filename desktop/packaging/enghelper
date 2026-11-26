@@ -1,0 +1,14 @@
+#!/bin/sh
+# Launcher installed by the EngHelper DEB package.
+set -eu
+
+: "${HOME:?}"
+: "${XDG_CONFIG_HOME:=$HOME/.config}"
+: "${XDG_DATA_HOME:=$HOME/.local/share}"
+
+export ENGHELPER_CONFIG="${ENGHELPER_CONFIG:-$XDG_CONFIG_HOME/enghelper/config.json}"
+export ENGHELPER_DATA_DIR="${ENGHELPER_DATA_DIR:-$XDG_DATA_HOME/enghelper}"
+export ENGHELPER_ECDICT="${ENGHELPER_ECDICT:-/usr/share/enghelper/ecdict.db}"
+export ENGHELPER_OCR_DIR="${ENGHELPER_OCR_DIR:-/usr/share/enghelper/ocr/ppocr}"
+
+exec /usr/bin/python3 /usr/lib/enghelper/main.py "$@"

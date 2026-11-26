@@ -1,0 +1,5 @@
+word-list.txt lines : 5377
+headword variants   : 7858
+found in ECDICT     : 7858 (100.00%)
+still missing       : 0
+exported 7852 unique entries -> data/cet/cet-words.csv

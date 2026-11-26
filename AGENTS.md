@@ -1,0 +1,40 @@
+# EngHelper 开发约定
+
+仓库是一个 git 仓库，按端分目录：
+
+- `desktop/` 电脑端（PyQt6）
+- `mobile/` 手机端（Android WebView + 原生桥）
+- `server/` 同步服务端
+- `data/`、`docs/`、`scripts/` 共享数据、文档与数据管线
+
+## 默认构建 RPM
+
+桌面端（`desktop/`）改动完成后，**默认构建 RPM**：
+
+1. 升版本号：`desktop/enghelper/__init__.py`、
+   `desktop/packaging/enghelper.spec`（`Version` 与 `%changelog`）、
+   `desktop/packaging/changelog`、`desktop/packaging/enghelper.1`。
+2. 运行 `bash desktop/scripts/build_rpm.sh`，产物在
+   `dist/enghelper-<version>-1.fc45.x86_64.rpm`。
+3. 报告产物路径、大小和 sha256；安装命令为
+   `sudo dnf upgrade ./dist/enghelper-<version>-1.fc45.x86_64.rpm`。
+
+手机端改动用 `bash mobile/scripts/build_apk.sh` 出 APK。
+
+## 测试
+
+`QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s desktop/tests`
+（需要 `data/ecdict.db`）。
+
+## 构建临时目录
+
+`desktop/scripts/build_rpm.sh` 把 rpmbuild 的临时目录放在
+`desktop/build/rpm/tmp`，沙箱内也能直接构建。
+
+## 密钥与密码
+
+**永远不要提交** SSH 私钥、签名密钥、口令或包含密钥的配置：
+
+- 签名材料在 `mobile/keystore/`（已忽略）
+- 本机配置 `config.json`（含 AI API Key，已忽略）
+- `.gitignore` 已覆盖 `*.pem`、`*.key`、`id_rsa*`、`*.jks`、`*.p12`、`.env`

@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="data:,">
+<title>EngHelper</title>
+<script src="variant.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="bootScreen" class="boot-screen">
+  <div class="logo">E</div>
+  <p>正在启动 EngHelper…</p>
+</div>
+<div id="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" id="brandAvatar">E</div>
+      <div class="brand-text">
+        <h1 id="brandName">EngHelper</h1>
+        <p id="bookHint">加载中…</p>
+      </div>
+    </div>
+    <button id="settingsBtn" class="icon-btn" aria-label="设置">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"></circle>
+        <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.56-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.56 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"></path>
+      </svg>
+    </button>
+  </header>
+
+  <main id="main">
+    <!-- 查词 -->
+    <section id="tab-lookup" class="tab active" data-lookup="idle">
+      <div class="lookup-stage">
+        <div id="lookupHero" class="lookup-hero">
+          <div id="lookupGreeting" class="lookup-greeting">Hello, <span class="greeting-name">游客</span></div>
+          <div id="searchPanel" class="card search-panel">
+          <div class="searchbar">
+            <input id="searchInput" class="input" type="search" placeholder="输入英文或中文释义" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+            <button id="searchBtn" class="btn primary">查询</button>
+          </div>
+          <div class="chips" id="modeChips">
+            <button class="chip active" data-mode="prefix">前缀</button>
+            <button class="chip" data-mode="exact">精确</button>
+            <button class="chip" data-mode="contains">包含</button>
+          </div>
+        </div>
+        </div>
+      </div>
+      <div id="lookupContent" class="lookup-content">
+        <div class="lookup-head">
+          <span id="searchStatus" class="hint"></span>
+          <span id="dictBadge" class="hint">离线词典</span>
+        </div>
+        <div id="lookupResults" class="list"></div>
+      </div>
+    </section>
+
+    <!-- AI 翻译 -->
+    <section id="tab-translate" class="tab" data-translate="idle">
+      <div class="translate-stage">
+        <div id="translateHero" class="translate-hero">
+          <div class="ai-row" id="translateAiRow">
+            <button id="translateCamera" class="camera-btn" aria-label="拍照识别并填入译文输入框" title="拍照识别">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 8.5h3l1.6-2h6.8l1.6 2H20a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9.5a1 1 0 0 1 1-1Z"></path>
+                <circle cx="12" cy="13.5" r="3.4"></circle>
+              </svg>
+            </button>
+            <button class="ai-bar" id="aiConfigBar" aria-haspopup="dialog">
+              <span class="ai-logo" id="aiLogo">D</span>
+              <span class="ai-bar-main">
+                <b id="aiSummaryName">DeepSeek</b>
+                <small id="aiSummaryModel">deepseek-chat</small>
+              </span>
+              <span class="ai-bar-action" id="ocrModeAction">设置</span>
+              <svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"></path></svg>
+            </button>
+          </div>
+
+          <div id="translateComposer" class="card composer">
+            <div class="segmented" id="directionChips">
+              <button class="chip active" data-direction="en2zh">英 → 中</button>
+              <button class="chip" data-direction="zh2en">中 → 英</button>
+            </div>
+            <textarea id="translateInput" class="composer-input" rows="4" placeholder="粘贴英文句子或段落…" autocapitalize="off" spellcheck="false"></textarea>
+            <div class="composer-foot">
+              <span id="translateCount" class="hint">0 词</span>
+              <button id="clearTranslate" class="btn tiny ghost">清空</button>
+              <button id="translateBtn" class="btn primary">翻译</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="translateContent" class="translate-content">
+        <div id="translateLoading" class="translate-loading">
+          <span class="spinner"></span>
+          <span>AI 正在翻译…</span>
+        </div>
+
+        <div id="translateResult" class="translate-result">
+          <section class="translate-card">
+            <div class="translate-card-head">
+              <div class="row">
+                <h2 class="section-title">译文</h2>
+                <span class="dir-badge" id="outputDirection">英 → 中</span>
+              </div>
+              <button id="copyTranslation" class="btn tiny ghost">复制</button>
+            </div>
+            <div id="translateOutput" class="md"></div>
+          </section>
+
+          <section class="translate-card" id="translateVocabCard">
+            <div class="translate-card-head">
+              <h2 class="section-title" id="candidateTitle">句中生词</h2>
+              <span id="wordCount" class="hint"></span>
+            </div>
+            <div id="translateCandidates" class="cand-list"></div>
+            <div class="row actions" id="translateActions" style="display:none">
+              <button id="selectAllWords" class="btn small">全选新词</button>
+              <button id="addTranslateWords" class="btn primary grow">加入选中单词</button>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- 识别 -->
+    <section id="tab-ocr" class="tab" data-ocr="idle">
+      <div class="ocr-stage">
+        <div id="ocrHero" class="ocr-hero">
+          <div id="ocrComposer" class="card ocr-composer">
+            <div class="ocr-collapse ocr-top" id="ocrTop">
+              <div class="row ocr-pick-row">
+                <button id="pickImages" class="btn">相册选图</button>
+                <button id="takePhoto" class="btn">拍照</button>
+                <button id="clearImages" class="btn ghost">清空</button>
+                <span id="imageCount" class="hint">0 张</span>
+              </div>
+            </div>
+
+            <div id="thumbs" class="thumbs"></div>
+            <div id="thumbHint" class="thumb-hint"></div>
+
+            <div class="ocr-collapse ocr-bottom" id="ocrBottom">
+              <div class="ocr-mode-row">
+                <button class="ai-bar" id="ocrModeBar" aria-haspopup="dialog">
+                  <span class="ai-logo custom" id="ocrModeLogo">P</span>
+                  <span class="ai-bar-main">
+                    <b>识别引擎</b>
+                    <small id="ocrModeLabel">本地 PP-OCRv6_tiny · 离线</small>
+                  </span>
+                  <span class="ai-bar-action">切换</span>
+                  <svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"></path></svg>
+                </button>
+              </div>
+              <label class="check ocr-filter"><input type="checkbox" id="filterStopwords">过滤虚词</label>
+              <button id="startOcr" class="btn primary block">开始识别</button>
+              <div id="ocrStatus" class="hint"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="ocrContent" class="ocr-content">
+        <div id="ocrLoading" class="ocr-loading">
+          <span class="spinner"></span>
+          <span id="ocrLoadingText">正在识别…</span>
+        </div>
+        <div id="ocrResult" class="ocr-result">
+          <div class="row between output-head">
+            <h2 class="section-title">识别结果</h2>
+            <span id="ocrCount" class="hint"></span>
+          </div>
+          <div id="ocrCandidates" class="cand-list"></div>
+          <div class="row actions" id="ocrActions">
+            <button id="selectAllOcr" class="btn small">全选新词</button>
+            <button id="ocrWordList" class="btn small ghost">生成词表</button>
+            <button id="addOcrWords" class="btn primary grow">加入当前词库</button>
+          </div>
+          <div class="manual-row">
+            <input id="manualWords" class="input grow" placeholder="识别不准？手动补词，空格/逗号分隔">
+            <button id="addManual" class="btn">加入</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 单词库 -->
+    <section id="tab-library" class="tab" data-view="shelf">
+      <div id="libraryShelf" class="library-shelf">
+        <div class="shelf-head">
+          <h2>全部词库</h2>
+          <span id="shelfSummary" class="hint"></span>
+        </div>
+        <div id="shelfScroll" class="shelf-scroll">
+          <div id="shelfGrid" class="shelf-grid"></div>
+        </div>
+        <button id="shelfExitEdit" class="shelf-edit-exit" hidden aria-label="完成编辑">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 10 17l9-10"></path></svg>
+        </button>
+      </div>
+
+      <div id="libraryDetail" class="library-detail">
+        <div class="card library-toolbar">
+          <div class="library-actions">
+            <button id="libImport" class="btn small">导入</button>
+            <button id="libExport" class="btn small">导出</button>
+            <button id="libAttrs" class="btn small">属性</button>
+            <button id="libRecite" class="btn small primary">记词</button>
+          </div>
+          <div class="library-filter">
+            <input id="libFilter" class="input grow" placeholder="在本词库中搜索单词或释义" autocapitalize="off" spellcheck="false">
+            <label class="check nowrap"><input type="checkbox" id="onlyUnmastered"><span id="unmasteredLabel">未掌握 0%</span></label>
+          </div>
+        </div>
+        <div id="libList" class="list"></div>
+      </div>
+
+    </section>
+
+    <!-- 设置 -->
+    <section id="tab-settings" class="tab">
+      <div id="settingsHome" class="settings-home">
+        <button class="settings-row" data-settings-page="account">
+          <span class="settings-icon" id="accountRowIcon">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"></circle><path d="M5 20c0-3.3 3.1-6 7-6s7 2.7 7 6"></path></svg>
+          </span>
+          <span class="settings-row-main"><b>账户</b><small id="accountSummary">未创建账户</small></span>
+          <svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"></path></svg>
+        </button>
+
+        <button class="settings-row" data-settings-page="sync">
+          <span class="settings-icon">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 5.8 9.5 4.25 4.25 0 0 0 7 18Z"></path><path d="M12 12v5M9.8 14.2 12 12l2.2 2.2"></path></svg>
+          </span>
+          <span class="settings-row-main"><b>互联网数据同步</b><small id="syncSummaryRow">未开启</small></span>
+          <svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"></path></svg>
+        </button>
+        <button class="settings-row" data-settings-page="ai">
+          <span class="settings-icon">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h10M9 3v2M5 9c1.5 3 4 5 7 6"></path><path d="M13 21l4-9 4 9M14.5 18h5"></path></svg>
+          </span>
+          <span class="settings-row-main"><b>AI 翻译</b><small id="aiSummaryRow">DeepSeek</small></span>
+          <svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"></path></svg>
+        </button>
+
+        <button class="settings-row" data-settings-page="ocr">
+          <span class="settings-icon">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"></path><rect x="8" y="8" width="8" height="8" rx="1.5"></rect></svg>
+          </span>
+          <span class="settings-row-main"><b>识别 OCR</b><small id="ocrSummaryRow">本地 PP-OCRv6_tiny · 离线</small></span>
+          <svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"></path></svg>
+        </button>
+
+        <button class="settings-row" data-settings-page="general">
+          <span class="settings-icon">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M18 7h2M4 17h4M12 17h8"></path><circle cx="15" cy="7" r="2"></circle><circle cx="9" cy="17" r="2"></circle></svg>
+          </span>
+          <span class="settings-row-main"><b>通用</b><small id="generalSummaryRow">取词与词典行为</small></span>
+          <svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"></path></svg>
+        </button>
+
+        <button class="settings-row" id="adminSettingsRow" data-settings-page="admin" hidden>
+          <span class="settings-icon">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 19 6v6c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6l7-3Z"></path><path d="m9 12 2.2 2.2L15.4 10"></path></svg>
+          </span>
+          <span class="settings-row-main"><b>管理员</b><small id="adminSummaryRow">云端词典扩容 / 修改</small></span>
+          <svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"></path></svg>
+        </button>
+
+        <button class="settings-row" data-settings-page="about">
+          <span class="settings-icon">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.6"></path></svg>
+          </span>
+          <span class="settings-row-main"><b>关于</b><small id="aboutSummaryRow">版本与数据说明</small></span>
+          <svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"></path></svg>
+        </button>
+      </div>
+
+      <div id="settingsDetail" class="hidden">
+        <div class="settings-detail-head">
+          <button id="settingsBack" class="settings-back" aria-label="返回设置">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"></path></svg>
+          </button>
+          <h2 id="settingsDetailTitle">设置</h2>
+        </div>
+
+        <div class="settings-page" data-settings-body="account" hidden>
+          <div id="accountPanel"></div>
+        </div>
+
+        <div class="settings-page" data-settings-body="sync" hidden>
+          <div class="card">
+            <h2 class="section-title">同步状态</h2>
+            <div class="about-row"><span>服务器</span><b id="syncServerLabel">未配置</b></div>
+            <div class="about-row"><span>账号</span><b id="syncAccountLabel">未连接</b></div>
+            <div class="about-row"><span>上次同步</span><b id="syncLastLabel">从未同步</b></div>
+            <div class="hint" id="syncStatus">同步默认关闭</div>
+          </div>
+
+          <div class="card">
+            <h2 class="section-title">云账号</h2>
+            <p class="card-sub">账号注册 / 登录在「设置 → 账户」页完成。同步服务器已内置为 101.201.154.91，无法修改。</p>
+          </div>
+
+          <div class="card">
+            <h2 class="section-title">互联网数据同步</h2>
+            <label class="check"><input type="checkbox" id="syncEnabled">启用互联网数据同步（默认关闭）</label>
+            <p class="card-sub">同步词库（单词、释义、掌握、备注）和账户头像。API Key、OCR 密钥、本机设置不会上传。每次修改后只上传变化的条目。</p>
+            <button id="syncNow" class="btn ghost block">立即同步</button>
+            <p class="hint">启动时和每 3 分钟自动拉取云端改动；头像在登录后自动与云端一致。</p>
+          </div>
+        </div>
+        <div class="settings-page" data-settings-body="ai" hidden>
+          <div class="card">
+            <h2 class="section-title">服务商</h2>
+            <p class="card-sub">选择翻译使用的 AI 服务商</p>
+            <div class="provider-list" id="settingsProviderGrid"></div>
+          </div>
+
+          <div class="card">
+            <div class="row between" style="align-items:center">
+              <div class="grow">
+                <div class="sheet-label" style="margin-bottom:4px">模型</div>
+                <div class="settings-model" id="settingsModelName">deepseek-chat</div>
+                <div class="hint" id="settingsModelHint">还没有模型列表</div>
+              </div>
+              <button id="settingsModelPick" class="btn small">选择模型</button>
+            </div>
+            <div class="row" style="margin-top:10px">
+              <button id="settingsModelRefresh" class="btn tiny ghost">刷新列表</button>
+              <span id="settingsModelStatus" class="hint"></span>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2 class="section-title">连接</h2>
+            <label class="field"><span>API Key</span><input id="aiKey" class="input" autocapitalize="off" spellcheck="false"></label>
+            <details class="ai-advanced">
+              <summary>高级：Chat 地址与模型目录</summary>
+              <div class="ai-advanced-body">
+                <label class="field"><span>Chat 地址</span><input id="aiChat" class="input" autocapitalize="off" spellcheck="false"></label>
+                <label class="field"><span>模型目录</span><input id="aiModels" class="input" autocapitalize="off" spellcheck="false"></label>
+              </div>
+            </details>
+            <div class="row" style="margin-top:10px">
+              <button id="testAi" class="btn small">测试并拉取模型</button>
+              <button id="resetAi" class="btn small ghost">恢复默认地址</button>
+              <span id="aiTestStatus" class="hint"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-page" data-settings-body="ocr" hidden>
+          <div class="card">
+            <div class="ocr-local-head">
+              <label class="ocr-switch" aria-label="使用本地 OCR">
+                <input type="checkbox" id="ocrLocalToggle" checked>
+                <span class="ocr-switch-track"></span>
+              </label>
+              <h2 class="section-title">本地 PP-OCRv6 识别</h2>
+            </div>
+            <p class="card-sub">内置 PP-OCRv6_tiny 的检测与识别模型，照片在手机本地处理：不联网、不需要 API Key、不消耗云端额度。</p>
+            <p class="card-sub">检测模型 PP-OCRv6_tiny_det（1.7 MB）＋ 识别模型 PP-OCRv6_tiny_rec（4.3 MB），支持中文、英文、日文等 49 种语言，手写和印刷体都能识别。</p>
+            <p class="card-sub">识别结果仍会拆成英文单词并匹配词典；模型已随应用打包，离线也能用。</p>
+          </div>
+          <div class="card">
+            <h2 class="section-title">百度 OCR</h2>
+            <p class="card-sub">关闭上方「本地 OCR」开关后才会使用。需要能连接百度智能云，并先在控制台开通「手写文字识别」、创建应用。</p>
+            <label class="field"><span>AppID</span><input id="ocrAppId" class="input" autocapitalize="off" spellcheck="false"></label>
+            <label class="field"><span>API Key</span><input id="ocrApiKey" class="input" autocapitalize="off" spellcheck="false"></label>
+            <label class="field"><span>Secret Key</span><input id="ocrSecret" class="input" type="password" autocapitalize="off" spellcheck="false"></label>
+            <div class="row">
+              <button id="testOcr" class="btn small">测试鉴权</button>
+              <span id="ocrTestStatus" class="hint"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-page" data-settings-body="general" hidden>
+          <div class="card">
+            <h2 class="section-title">通用</h2>
+            <p class="card-sub">取词与词典行为</p>
+            <label class="check"><input type="checkbox" id="settingFilterStopwords">取词时过滤常见虚词</label>
+            <div class="hint" id="dictInfo">词典加载中…</div>
+          </div>
+          <div class="card">
+            <h2 class="section-title">云端词典</h2>
+            <p class="card-sub">本地词典查不到的词会先到云端比对并缓存到本机；联网时自动增量同步远端的增删改。</p>
+            <div class="hint" id="cloudDictInfo">云端词典：正在读取…</div>
+            <div class="row" style="margin-top:10px">
+              <button id="syncCloudDict" class="btn small">立即同步云端词典</button>
+              <span id="cloudDictStatus" class="hint"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-page" data-settings-body="admin" hidden>
+          <div id="adminHome">
+            <div class="card">
+              <h2 class="section-title">云端词典</h2>
+              <p class="card-sub">管理员账号可以扩容和修改云端词典：改动写入云端覆盖层，联网设备会自动增量拉取；桌面端查词仍使用本地 ECDICT。</p>
+              <div class="about-row"><span>云端版本</span><b id="adminVersion">v0</b></div>
+              <div class="about-row"><span>本机缓存</span><b id="adminCache">0 条</b></div>
+              <div class="about-row"><span>最近同步</span><b id="adminSyncedAt">尚未同步</b></div>
+            </div>
+            <button class="admin-action" id="adminAddOpen">
+              <span class="admin-action-icon">＋</span>
+              <span class="admin-action-main"><b>词库扩容</b><small>新增词条：可先把多条加入列表，再一次性写入云端</small></span>
+              <svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"></path></svg>
+            </button>
+            <button class="admin-action" id="adminEditOpen">
+              <span class="admin-action-icon">✎</span>
+              <span class="admin-action-main"><b>词库修改</b><small>搜索词条，编辑音标 / 释义 / 标签 / 词形 / 频次</small></span>
+              <svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"></path></svg>
+            </button>
+            <div class="card">
+              <h2 class="section-title">注册口令</h2>
+              <p class="card-sub">生成或更换普通用户 / 管理员注册口令。保存后立即生效、旧口令作废，新口令只显示一次。</p>
+              <div class="invite-row">
+                <div class="invite-main"><b>普通用户</b><small id="inviteUserStatus">读取中…</small></div>
+                <div class="invite-actions">
+                  <button class="btn tiny" data-invite-generate="user">生成</button>
+                  <button class="btn tiny ghost" data-invite-custom="user">自定义</button>
+                </div>
+              </div>
+              <div class="invite-row">
+                <div class="invite-main"><b>管理员</b><small id="inviteAdminStatus">读取中…</small></div>
+                <div class="invite-actions">
+                  <button class="btn tiny" data-invite-generate="admin">生成</button>
+                  <button class="btn tiny ghost" data-invite-custom="admin">自定义</button>
+                </div>
+              </div>
+              <p class="hint" id="inviteStatus"></p>
+            </div>
+
+            <div class="card">
+              <h2 class="section-title">提示</h2>
+              <p class="card-sub">写入后点「设置 → 通用 → 立即同步云端词典」可以让本机缓存马上更新，否则会在下次自动同步时生效。删除词条暂未提供手机界面，需要时在电脑上用 scripts/dict_admin.py delete 处理。</p>
+            </div>
+          </div>
+
+          <div id="adminAdd" class="admin-subpage" hidden>
+            <div class="card">
+              <h2 class="section-title">词库扩容</h2>
+              <p class="card-sub">填写词条后点「加入列表」，可以继续添加多条；最后点「保存到云端」一次性写入。</p>
+              <div class="admin-form" id="adminAddForm"></div>
+              <div class="row wrap" style="margin-top:12px">
+                <button class="btn primary" id="adminStageBtn">加入列表</button>
+                <button class="btn small" id="adminUpdateBtn">更新选中</button>
+                <button class="btn small ghost" id="adminClearBtn">清空表单</button>
+              </div>
+              <p class="hint" id="adminStageStatus"></p>
+            </div>
+            <div class="card">
+              <div class="row between">
+                <h2 class="section-title">待写入列表</h2>
+                <span class="hint" id="adminStagedCount">0 条</span>
+              </div>
+              <div class="admin-staged" id="adminStaged"></div>
+              <div class="row wrap" style="margin-top:10px">
+                <button class="btn small ghost" id="adminRemoveBtn">删除选中</button>
+              </div>
+              <button class="btn primary block" id="adminSaveStaged" style="margin-top:10px">保存到云端</button>
+              <p class="hint" id="adminSaveStatus"></p>
+            </div>
+          </div>
+
+          <div id="adminEdit" class="admin-subpage" hidden>
+            <div class="card">
+              <h2 class="section-title">搜索词条</h2>
+              <div class="searchbar">
+                <input id="adminSearchInput" class="input" type="search" placeholder="英文或中文释义，例如 abandon / 放弃" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+                <button id="adminSearchBtn" class="btn primary">搜索</button>
+              </div>
+              <div class="chips" id="adminModeChips">
+                <button class="chip active" data-admin-mode="prefix">前缀</button>
+                <button class="chip" data-admin-mode="exact">精确</button>
+                <button class="chip" data-admin-mode="contains">包含</button>
+              </div>
+              <p class="hint" id="adminSearchStatus">搜索会同时查手机本地词典和云端词典。</p>
+            </div>
+            <div class="card">
+              <div class="row between">
+                <h2 class="section-title">搜索结果</h2>
+                <span class="hint" id="adminResultCount"></span>
+              </div>
+              <div class="list" id="adminResults"></div>
+            </div>
+            <div class="card" id="adminEditorCard" hidden>
+              <div class="row between">
+                <h2 class="section-title">编辑词条</h2>
+                <span class="hint" id="adminSource"></span>
+              </div>
+              <div class="admin-form" id="adminEditForm"></div>
+              <button class="btn primary block" id="adminSaveEdit" style="margin-top:10px">保存修改</button>
+              <p class="hint" id="adminEditStatus"></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-page" data-settings-body="about" hidden>
+          <div class="card">
+            <h2 class="section-title" id="aboutProductName">EngHelper</h2>
+            <p class="card-sub">离线优先的英语学习工具</p>
+            <div class="about-row"><span>版本</span><b id="aboutVersion">2.2.0</b></div>
+            <div class="about-row"><span>离线词典</span><b id="aboutDict">51,512 词</b></div>
+            <div class="about-row"><span>词典来源</span><b>ECDICT（MIT）</b></div>
+            <div class="about-row"><span>数据位置</span><b>本机应用私有目录</b></div>
+          </div>
+          <div class="card">
+            <h2 class="section-title">数据与隐私</h2>
+            <p class="card-sub">词库和设置默认只保存在本机，卸载会一并删除，重要词库请先导出。账号、头像和开启同步后的词库会通过 HTTPS 传到内置云服务器；API Key、OCR 密钥不会上传。</p>
+          </div>
+        </div>
+
+        <button id="saveSettings" class="btn primary block">保存设置</button>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabbar">
+    <button class="nav-btn active" data-tab="lookup">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+      <span>查词</span>
+    </button>
+    <button class="nav-btn" data-tab="translate">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h10M9 3v2M5 9c1.5 3 4 5 7 6"></path><path d="M13 21l4-9 4 9M14.5 18h5"></path></svg>
+      <span>AI 翻译</span>
+    </button>
+    <button class="nav-btn" data-tab="ocr">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"></path><rect x="8" y="8" width="8" height="8" rx="1.5"></rect></svg>
+      <span>识别</span>
+    </button>
+    <button class="nav-btn" data-tab="library">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h11a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z"></path><path d="M5 17h13M9 8h5"></path></svg>
+      <span>词库</span>
+    </button>
+  </nav>
+  <button id="checkinFab" class="checkin-fab" aria-label="打卡记词" title="打卡记词">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3.2" y="4.8" width="17.6" height="16" rx="3"></rect>
+      <path d="M8 2.8v3.4M16 2.8v3.4M3.2 9.4h17.6"></path>
+      <path d="m8.6 14.4 2.2 2.2 4.6-4.6"></path>
+    </svg>
+    <span>打卡</span>
+  </button>
+</div>
+
+<div id="bookAttrs" class="attrs-overlay hidden" role="dialog" aria-modal="true" aria-label="词库属性">
+  <div class="attrs-topbar">
+    <button id="attrsClose" class="attrs-back" aria-label="退出属性">✕</button>
+    <span class="attrs-top-title">词库属性</span>
+  </div>
+  <div id="attrsBody" class="attrs-body"></div>
+  <div id="attrConfirm" class="attr-confirm hidden"></div>
+</div>
+
+<div id="cropOverlay" class="crop-overlay hidden">
+  <div class="crop-topbar">
+    <button id="cropCancel" class="crop-text-btn">取消</button>
+    <span class="crop-title" id="cropTitle">裁剪识别区域</span>
+    <button id="cropRotate" class="crop-text-btn">旋转</button>
+  </div>
+  <div class="crop-stage" id="cropStage">
+    <img id="cropImage" alt="">
+    <div class="crop-box" id="cropBox">
+      <span class="crop-handle nw" data-handle="nw"></span>
+      <span class="crop-handle ne" data-handle="ne"></span>
+      <span class="crop-handle sw" data-handle="sw"></span>
+      <span class="crop-handle se" data-handle="se"></span>
+    </div>
+  </div>
+  <p class="crop-hint">拖动四角或边框，只保留要识别的文字</p>
+  <div class="crop-actions">
+    <button id="cropOriginal" class="crop-ghost">用原图</button>
+    <button id="cropApply" class="crop-primary">完成</button>
+  </div>
+</div>
+
+<div id="avatarCropOverlay" class="avatar-crop-overlay hidden">
+  <div class="crop-topbar">
+    <button id="avatarCropCancel" class="crop-text-btn">取消</button>
+    <span class="crop-title">裁剪头像</span>
+  </div>
+  <div class="avatar-crop-stage">
+    <canvas id="avatarCropCanvas" aria-label="头像裁剪预览"></canvas>
+  </div>
+  <p class="crop-hint">拖动图片调整位置，双指缩放或用滑块放大</p>
+  <div class="avatar-crop-zoom">
+    <span>－</span>
+    <input id="avatarCropZoom" type="range" min="100" max="320" value="100" step="1" aria-label="头像缩放">
+    <span>＋</span>
+  </div>
+  <div class="crop-actions">
+    <button id="avatarCropReset" class="crop-ghost">重置</button>
+    <button id="avatarCropDone" class="crop-primary">使用这张</button>
+  </div>
+</div>
+
+<div id="reciteOverlay" class="recite-overlay hidden" role="dialog" aria-modal="true" aria-label="记词">
+  <div class="recite-progress"><span id="reciteProgressBar"></span></div>
+  <div class="recite-topbar">
+    <button id="reciteExit" class="recite-close" aria-label="退出记词">✕</button>
+    <span id="reciteTopText" class="recite-top-text">记词</span>
+    <span id="reciteBookName" class="recite-book-name"></span>
+  </div>
+  <div id="reciteBody" class="recite-body"></div>
+</div>
+
+<div id="backdrop" class="backdrop hidden"></div>
+<div id="sheet" class="sheet hidden">
+  <div class="sheet-handle"></div>
+  <div id="sheetContent" class="sheet-content"></div>
+</div>
+<div id="toast" class="toast"></div>
+
+<input type="file" id="imagePicker" accept="image/*" multiple hidden>
+<input type="file" id="avatarPicker" accept="image/*" hidden>
+<input type="file" id="jsonPicker" accept=".json,.csv,.txt,.docx,.xlsx,application/json,text/plain,text/csv" hidden>
+<script src="bridge-mock.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

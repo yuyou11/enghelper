@@ -1,0 +1,11 @@
+mode                : official syllabus is authoritative
+cet tokens          : 7933
+dictionary forms    : 8005
+no level            : 2
+new entries         : 0
+
+CET tags in result  : cet4=6282, cet4,cet6=5, cet6=1718
+
+changes             :
+  already correct                    8005
+tokens without level (left untouched): cliché, o'clock

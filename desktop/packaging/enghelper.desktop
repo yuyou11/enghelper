@@ -1,0 +1,18 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=EngHelper
+Name[zh_CN]=EngHelper 英语辅学
+GenericName=English Study Helper
+GenericName[zh_CN]=英语学习工具
+Comment=Offline dictionary, AI translation, OCR wordbooks and optional sync
+Comment[zh_CN]=离线查词、AI 翻译、图片识别建库，可选词库同步
+Exec=enghelper
+TryExec=enghelper
+Icon=enghelper
+Terminal=false
+Categories=Education;Languages;
+Keywords=English;dictionary;vocabulary;translation;OCR;
+Keywords[zh_CN]=英语;词典;单词;翻译;识别;
+StartupNotify=true
+StartupWMClass=EngHelper

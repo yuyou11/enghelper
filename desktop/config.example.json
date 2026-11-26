@@ -1,0 +1,61 @@
+{
+  "ecdict_db": "data/ecdict.db",
+  "wordbook_dir": "data/wordbooks",
+  "account_file": "data/account.json",
+  "sync_file": "data/sync.json",
+  "current_wordbook": "",
+  "ocr": {
+    "engine": "local",
+    "cloud_enabled": false,
+    "local": {
+      "model_dir": "data/ocr/ppocr",
+      "threads": 4
+    },
+    "app_id": "",
+    "api_key": "",
+    "secret_key": "",
+    "mode": "handwriting",
+    "detect_direction": true,
+    "timeout": 45
+  },
+  "ai": {
+    "active_provider": "deepseek",
+    "timeout": 120,
+    "proxy": "",
+    "system_prompt": "",
+    "translate_direction": "en2zh",
+    "providers": {
+      "deepseek": {
+        "label": "DeepSeek",
+        "chat_base_url": "https://api.deepseek.com/v1",
+        "models_url": "https://api.deepseek.com/v1/models",
+        "api_key": "",
+        "model": "deepseek-chat",
+        "extra_headers": {}
+      },
+      "opencode_go": {
+        "label": "OpenCode Go",
+        "chat_base_url": "https://opencode.ai/inference/go/openai/v1",
+        "models_url": "https://opencode.ai/inference/go/v1/models",
+        "api_key": "",
+        "model": "deepseek-v4.1-flash",
+        "extra_headers": {
+          "x-opencode-session": ""
+        }
+      },
+      "custom": {
+        "label": "自定义 (OpenAI 兼容)",
+        "chat_base_url": "",
+        "models_url": "",
+        "api_key": "",
+        "model": "",
+        "extra_headers": {}
+      }
+    }
+  },
+  "ui": {
+    "filter_stopwords": true,
+    "window_geometry": "",
+    "last_dir": ""
+  }
+}

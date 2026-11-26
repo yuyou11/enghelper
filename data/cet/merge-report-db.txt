@@ -1,0 +1,15 @@
+四六级口径重跑（数据库）· 2026-11-23 12:04
+来源：官方 2016 大纲（data/cet/cet-levels.csv）
+
+大纲词形：8006
+无级别 token：2
+结果分布：cet4=6283, cet4,cet6=5, cet6=1718
+
+变更：
+  already correct                    755
+  cet tag corrected                  7251
+  cet tag dropped (not in syllabus)  7157
+  实际更新行：14408
+  缺失词条（未插入）：0
+
+已更新 14408 行

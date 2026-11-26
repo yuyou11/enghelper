@@ -1,0 +1,214 @@
+enghelper (1.0.7) unstable; urgency=medium
+
+  * 顶部胶囊标签加入滑动动画：切换标签时白色胶囊在 180ms 内滑到新标签，
+    页面内容仍然立即切换；选中态改为纯蓝文字（不再加粗），标签宽度不随
+    选中变化，动画期间标签行不会抖动。
+  * 打开设置页时胶囊与对应标签的高亮保持原位，退出设置后位置不变。
+
+ -- EngHelper <enghelper@example.com>  Thu, 26 Nov 2026 18:55:00 +0800
+
+enghelper (1.0.6) unstable; urgency=medium
+
+  * 修复打开设置页后标题栏变矮：标签栏高度恒为 45px，设置页表头不再压住
+    标题行；回退阴影模式下标题栏灰带不再多出 18px。
+  * 新增界面测试，锁住设置页开关前后的标题行几何。
+
+ -- EngHelper <enghelper@example.com>  Thu, 26 Nov 2026 18:35:00 +0800
+
+enghelper (1.0.5) unstable; urgency=medium
+
+  * 账户页新增「打卡记录」：与手机端同款点状月历（只读），数据经云端账户同步，
+    桌面端不提供打卡功能。
+
+ -- EngHelper <enghelper@example.com>  Thu, 26 Nov 2026 17:50:00 +0800
+
+enghelper (1.0.4) unstable; urgency=medium
+
+  * 设置页不再替换整个窗口：标题行（头像 / 胶囊标签 / 窗口按钮）保留，窗口仍可拖动、
+    圆角与阴影一致。
+  * 设置各分页改为可滚动，窗口缩到最小尺寸时控件不再被压扁或截断。
+  * 长说明文字自动换行，窄窗口下不再出现横向裁切。
+
+ -- EngHelper <enghelper@example.com>  Thu, 26 Nov 2026 15:20:00 +0800
+
+enghelper (1.0.3) unstable; urgency=medium
+
+  * 去掉设置齿轮与最小化/最大化/关闭按钮的悬浮提示（黑色提示框太突兀）。
+
+ -- EngHelper <enghelper@example.com>  Thu, 26 Nov 2026 14:46:00 +0800
+
+enghelper (1.0.2) unstable; urgency=medium
+
+  * 标题行改为胶囊分段控件；最左侧新增账号头像徽标（未登录显示软件图标）。
+  * 标题行整条可拖动：标签、标签右侧空条、按钮旁空隙；修复拖不动的死区。
+  * 修复未登录徽标在 HiDPI 下被放大斜切的问题。
+
+ -- EngHelper <enghelper@example.com>  Thu, 26 Nov 2026 14:32:00 +0800
+
+enghelper (1.0.1) unstable; urgency=medium
+
+  * Client-side decorated main window: the tab row doubles as the title bar
+    with minimise / maximise-restore / close buttons next to the gear.
+  * 10 px rounded corners and the drop shadow are composited by KWin through
+    org_kde_kwin_shadow (KF6 KWindowShadow shim in native/), with a painted
+    nine-patch fallback for non-KWin compositors.
+  * Maximised and full-screen windows collapse to a square, shadowless frame;
+    tiled windows keep the shadow.
+
+enghelper (1.0.1) unstable; urgency=medium
+
+  * Add "拆分未掌握": move every unmastered word from the current wordbook
+    into a new "<name> · 未掌握" wordbook, leaving only mastered words behind.
+  * The mobile app gets the same split action in the wordbook detail toolbar.
+
+ -- EngHelper <enghelper@example.com>  Tue, 24 Nov 2026 14:12:00 +0800
+
+enghelper (1.0.0) unstable; urgency=medium
+
+  * Rebuild the ECDICT exam tags for 中考 / 高考 from the official curriculum
+    word lists: zk 1,749 and gk 3,278 instead of the inflated 3,667 / 12,384
+    produced by unioning commercial word books.
+  * Wordbook table loads rows in batches of 300 while scrolling, so opening a
+    large vocabulary book no longer freezes the desktop UI.
+  * Desktop version moves to 1.0.0.
+
+ -- EngHelper <enghelper@example.com>  Tue, 24 Nov 2026 13:10:00 +0800
+
+enghelper (0.7.9) unstable; urgency=medium
+
+  * Settings moved from a peer tab to a gear button in the tab-bar corner,
+    opened as a full page with a back arrow / Esc (mirrors the mobile app).
+  * Administrator page gains registration-passphrase management: generate or
+    rotate both the normal-user and the administrator invite, with the new
+    code shown once and only its SHA-256 stored on the server.
+  * Ship ECDICT with exam tags expanded from the English Vocabulary Vault
+    word books (36,144 tagged entries) and the official CET-4/6 syllabus
+    classification re-applied on top.
+
+ -- EngHelper <enghelper@example.com>  Mon, 23 Nov 2026 12:30:00 +0800
+
+enghelper (0.7.8) unstable; urgency=medium
+
+  * Clearing the AI translation input no longer focuses the editor, so the
+    input method no longer pops up when pressing Clear.
+
+ -- EngHelper <enghelper@example.com>  Fri, 21 Nov 2026 00:10:00 +0800
+
+enghelper (0.7.7) unstable; urgency=medium
+
+  * Replace the desktop handwriting model with PP-OCRv6_tiny (detection +
+    recognition), the same ONNX models the Android build uses.
+  * Desktop OCR no longer needs the 21 MB PyLaia graph: the two PP-OCR
+    files are 6 MB and support Chinese, English, Japanese and 46 more
+    Latin-script languages.
+  * Add scripts/fetch_ocr_models.py to refresh the ONNX files from the
+    Hugging Face mirror.
+
+ -- EngHelper <enghelper@example.com>  Thu, 20 Nov 2026 23:50:00 +0800
+
+enghelper (0.7.6) unstable; urgency=medium
+
+  * Handwriting recognition now defaults to the bundled PyLaia-IAM ONNX
+    model and runs fully offline; Baidu cloud OCR stays optional and off
+    by default.
+  * AI translation gains an Image OCR button: pick a photo and the
+    recognised text lands in the input box.
+  * The DEB ships the OCR model under /usr/share/enghelper/ocr and adds
+    python3-numpy to Depends, python3-onnxruntime to Recommends.
+
+ -- EngHelper <enghelper@example.com>  Thu, 20 Nov 2026 23:20:00 +0800
+
+enghelper (0.7.5) unstable; urgency=medium
+
+  * Use the native system title bar again.  Under Wayland a frameless
+    client-side title bar cannot guarantee compositor shadows, rounded
+    corners or focus-dependent shadow dimming; the system bar handles all
+    three naturally.
+
+ -- EngHelper <enghelper@example.com>  Wed, 18 Nov 2026 19:40:00 +0800
+
+enghelper (0.7.4) unstable; urgency=medium
+
+  * Restore a soft shadow around the frameless window; it is painted in a
+    translucent margin and disabled while maximized.
+
+ -- EngHelper <enghelper@example.com>  Wed, 18 Nov 2026 19:25:00 +0800
+
+enghelper (0.7.3) unstable; urgency=medium
+
+  * Account page: remove the card border and the normal avatar ring; the
+    signed-in page now shows only the avatar, username and two buttons.
+
+ -- EngHelper <enghelper@example.com>  Wed, 18 Nov 2026 18:22:00 +0800
+
+enghelper (0.7.2) unstable; urgency=medium
+
+  * Center the account page content in a half-width card, both horizontally
+    and vertically.
+
+ -- EngHelper <enghelper@example.com>  Wed, 18 Nov 2026 18:10:00 +0800
+
+enghelper (0.7.1) unstable; urgency=medium
+
+  * Settings now uses a left navigation sidebar, with the content pane
+    filling the rest of the page; the footer stays under the content only.
+
+ -- EngHelper <enghelper@example.com>  Wed, 18 Nov 2026 15:55:00 +0800
+
+enghelper (0.7.0) unstable; urgency=medium
+
+  * Frameless window with a custom title bar (minimize / maximize / close).
+  * Fold admin, settings and help into one Settings tab, next to the four
+    work tabs; the top menu bar is gone.
+  * Remove the muted explanatory text from the account page.
+
+ -- EngHelper <enghelper@example.com>  Wed, 18 Nov 2026 15:35:00 +0800
+
+enghelper (0.6.0) unstable; urgency=medium
+
+  * Add administrator accounts and a separate administrator invite code.
+  * Desktop admins get a hidden 管理员 → 词库 → 扩容 / 修改 menu for the
+    cloud dictionary; every entry field can be edited.
+  * Administrator avatars use a gold ring on desktop and Android.
+  * Show a proper window icon on the desktop.
+
+ -- EngHelper <enghelper@example.com>  Wed, 18 Nov 2026 12:35:00 +0800
+
+enghelper (0.5.0) unstable; urgency=medium
+
+  * Browser-style tabs and a simplified 设置 / 帮助 top bar.
+  * Add the full-window 记词 drill for unmastered words (EN/ZH recall,
+    optional part of speech, frequency chips, automatic mastery).
+  * Show the signed-in avatar as a large circular centered button.
+
+ -- EngHelper <enghelper@example.com>  Wed, 18 Nov 2026 11:30:00 +0800
+
+enghelper (0.4.0) unstable; urgency=medium
+
+  * Move account registration/login to the bundled cloud server.
+  * Pin the server IP and self-signed CA in both clients.
+  * Refresh avatars from the cloud even when wordbook sync is off.
+
+ -- EngHelper <enghelper@example.com>  Tue, 17 Nov 2026 20:40:00 +0800
+
+enghelper (0.3.2) unstable; urgency=medium
+
+  * Sync the account avatar (emoji or image) between devices.
+  * Split account/sync screens into login and register views.
+
+ -- EngHelper <enghelper@example.com>  Tue, 17 Nov 2026 19:50:00 +0800
+
+enghelper (0.3.1) unstable; urgency=medium
+
+  * Split account and sync screens into a normal login view with a
+    "没有账号？点击注册" link in the lower right, and a separate register view.
+
+ -- EngHelper <enghelper@example.com>  Tue, 17 Nov 2026 19:30:00 +0800
+
+enghelper (0.3.0) unstable; urgency=medium
+
+  * Initial Debian package.
+  * Offline ECDICT dictionary, AI translation, OCR wordbooks and word-list export.
+  * Optional self-hosted internet sync for wordbooks; disabled by default.
+
+ -- EngHelper <enghelper@example.com>  Tue, 17 Nov 2026 19:00:00 +0800

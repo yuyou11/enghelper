@@ -1,0 +1,43 @@
+.TH ENGHELPER 1 "2026-11-26" "EngHelper 1.0.7" "User Commands"
+.SH NAME
+enghelper \- offline English study helper
+.SH SYNOPSIS
+.B enghelper
+.RB [ \-\-config
+.IR PATH ]
+.RB [ \-\-version ]
+.SH DESCRIPTION
+.B EngHelper
+combines an offline ECDICT dictionary, AI sentence translation, handwriting
+OCR word extraction and personal wordbooks in a PyQt6 desktop application.
+.PP
+The DEB package stores the read-only dictionary in
+.IR /usr/share/enghelper/ecdict.db ,
+configuration in
+.IR ~/.config/enghelper/config.json ,
+and wordbooks, account and sync state under
+.IR ~/.local/share/enghelper .
+.SH OPTIONS
+.TP
+.BI \-\-config " PATH"
+Use a specific configuration file instead of the XDG default.
+.TP
+.B \-\-version
+Print the version and exit.
+.SH FILES
+.TP
+.I ~/.config/enghelper/config.json
+Configuration and API keys (mode 0600).
+.TP
+.I ~/.local/share/enghelper/data/wordbooks/
+Personal wordbooks, one JSON file per wordbook.
+.TP
+.I ~/.local/share/enghelper/data/account.json
+Optional local account and avatar.
+.TP
+.I ~/.local/share/enghelper/data/sync.json
+Optional internet-sync token and cursor.
+.SH SEE ALSO
+The project README and
+.I /usr/share/doc/enghelper/README.md
+for OCR, AI and self-hosted sync setup.
