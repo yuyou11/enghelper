@@ -21,6 +21,17 @@
 
 手机端改动用 `bash mobile/scripts/build_apk.sh` 出 APK。
 
+## 首次拉取
+
+恢复词库（仓库内置 33 MB 压缩快照）：
+
+```bash
+python3 scripts/install_ecdict_db.py          # data/ecdict.db.xz -> data/ecdict.db（771,045 条）
+python3 scripts/install_ecdict_db.py --check  # 只校验
+```
+
+不要用 `scripts/build_ecdict_db.py` 从 CSV 重建替代：只有 770,614 条且缺词书标签。
+
 ## 测试
 
 `QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s desktop/tests`

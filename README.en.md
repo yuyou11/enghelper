@@ -38,8 +38,13 @@ From source:
 
 ```bash
 cd /home/shark/Documents/Projects/enghelper
+python3 scripts/install_ecdict_db.py     # first clone: restores the 771,045-entry data/ecdict.db
 .venv/bin/python desktop/main.py        # prepared environment (numpy + onnxruntime)
 ```
+
+The dictionary ships as the 33 MB snapshot `data/ecdict.db.xz` (118 MB extracted). Rebuilding
+it from `data/repos/ECDICT-master/ecdict.csv` only yields 770,614 base entries and loses the
+word-book tags, so use the snapshot.
 
 If `.venv` is missing, create one that reuses the system PyQt6:
 

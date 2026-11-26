@@ -31,8 +31,12 @@ AI 翻译    DeepSeek / OpenCode Go / 任意 OpenAI 兼容服务，英→中 / �
 
 ```bash
 cd /home/shark/Documents/Projects/enghelper
+python3 scripts/install_ecdict_db.py     # 首次拉取：恢复 771,045 条的 data/ecdict.db
 .venv/bin/python desktop/main.py        # 已建好的运行环境（含 numpy + onnxruntime）
 ```
+
+词库在仓库里是 33 MB 的压缩副本 `data/ecdict.db.xz`（解压后 118 MB）。从
+`data/repos/ECDICT-master/ecdict.csv` 重建只有 770,614 条、且缺词书合并标签，不要用它替代。
 
 如果 `.venv` 不存在，用 uv 建一个能复用系统 PyQt6 的环境：
 

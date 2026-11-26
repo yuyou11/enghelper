@@ -65,6 +65,16 @@ $ sqlite3 data/ecdict.db "select word, phonetic, translation from stardict where
 abandon|ә'bændәn|vt. 放弃, 抛弃, 遗弃, 使屈从, 沉溺, 放纵\nn. 放任, 无拘束, 狂热
 ```
 
+仓库里提交的是压缩快照 `data/ecdict.db.xz`（33 MB，解压 118 MB），首次拉取后运行：
+
+```bash
+python3 scripts/install_ecdict_db.py        # 解压并校验 771,045 条
+python3 scripts/install_ecdict_db.py --check
+```
+
+不要用 `build_ecdict_db.py` 从 `ecdict.csv` 重建来替代它：只有 770,614 条基础词条，
+缺 431 个词书新增词和词书合并标签。
+
 字段：
 
 | 字段 | 含义 | 非空率 |

@@ -11,6 +11,7 @@ desktop/enghelper/native/*.so
 
 # Generated SQLite database (rebuild from ecdict.csv)
 data/*.db
+data/*.db.part
 
 # English Vocabulary Vault downloads + merge artifacts (re-fetchable)
 data/vault/
