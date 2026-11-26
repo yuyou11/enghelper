@@ -1,0 +1,7 @@
+# Build-time only (pip install -r windows/requirements-dev.txt)
+#
+# PyInstaller produces dist/windows/EngHelper/EngHelper.exe.
+# The repository's unit tests still live in desktop/tests and run with the
+# runtime dependencies only, so no test framework is listed here.
+
+pyinstaller>=6.6,<7

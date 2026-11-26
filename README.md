@@ -315,10 +315,16 @@ server/                     服务端
 ├── enghelper_sync.py      同步服务端（Python 标准库 + SQLite，单文件）
 ├── enghelper-sync.service systemd 单元
 └── README.md              部署、nginx、备份与带宽说明
+windows/                    Windows 端（复用 desktop/enghelper，见 windows/README.md）
+├── main.py                 入口：平台初始化后启动同一套主窗口
+├── platform_win.py         数据目录 / DPI / 任务栏身份 / 边框策略
+├── setup.ps1               一键环境（venv + 依赖 + 恢复词典）
+├── packaging/              PyInstaller spec、Inno Setup、图标生成
+└── scripts/                exe 构建与离屏冒烟测试
 data/                       ECDICT / OCR / 词书数据（见 DATA.md）
 docs/                       截图、使用说明书、手机端审计
 scripts/                    共享数据管线（ECIDT 构建、CET / 词书合并、云端字典管理）
-dist/                       两端安装包产物（RPM / APK，git 忽略）
+dist/                       两端安装包产物（RPM / APK / Windows exe，git 忽略）
 README.md / README.en.md    总览
 DATA.md                     数据集说明
 AGENTS.md                   开发约定（默认构建 RPM）

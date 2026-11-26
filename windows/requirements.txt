@@ -1,0 +1,11 @@
+# EngHelper Windows runtime dependencies (pip install -r windows/requirements.txt)
+#
+# The Linux build uses the distribution's PyQt6 (Fedora python3-pyqt6) and
+# numpy/onnxruntime packages; on Windows everything comes from PyPI, so the
+# versions are pinned to a known-good floor instead of "latest everything".
+
+PyQt6>=6.7,<7
+requests>=2.31,<3
+Pillow>=10,<14
+numpy>=1.26,<3
+onnxruntime>=1.18,<2

@@ -5,21 +5,20 @@ from __future__ import annotations
 import json
 import os
 import stat
-import tempfile
 import unittest
 from pathlib import Path
 
 try:
-    from helpers import REPO_ROOT
+    from helpers import REPO_ROOT, temp_dir
 except ImportError:
-    from tests.helpers import REPO_ROOT
+    from tests.helpers import REPO_ROOT, temp_dir
 
 from enghelper.config import Config, ConfigError, safe_filename
 
 
 class ConfigTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = temp_dir()
         self.path = Path(self.tmp.name) / "config.json"
 
     def tearDown(self):
@@ -28,7 +27,8 @@ class ConfigTests(unittest.TestCase):
     def test_creates_file_with_restricted_permissions(self):
         config = Config(self.path)
         self.assertTrue(self.path.exists())
-        self.assertEqual(stat.S_IMODE(os.stat(self.path).st_mode), 0o600)
+        if os.name == "posix":  # 0600 is a POSIX concept; Windows only has the read-only bit
+            self.assertEqual(stat.S_IMODE(os.stat(self.path).st_mode), 0o600)
         self.assertEqual(config.get("ai.active_provider"), "deepseek")
 
     def test_missing_sections_fall_back_to_defaults(self):
@@ -65,8 +65,11 @@ class ConfigTests(unittest.TestCase):
     def test_paths_resolve_relative_to_project(self):
         config = Config(self.path)
         self.assertEqual(config.ecdict_db, REPO_ROOT / "data" / "ecdict.db")
-        config.set("wordbook_dir", "/tmp/books")
-        self.assertEqual(config.wordbook_dir, Path("/tmp/books"))
+        # An absolute path stays absolute; a bare "/tmp/books" is not absolute on
+        # Windows, so use a platform-native one.
+        absolute = str(Path(self.tmp.name) / "books")
+        config.set("wordbook_dir", absolute)
+        self.assertEqual(config.wordbook_dir, Path(absolute))
 
     def test_invalid_json_raises(self):
         self.path.write_text("{not json")

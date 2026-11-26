@@ -6,7 +6,6 @@ import hashlib
 import json
 import sqlite3
 import sys
-import tempfile
 import threading
 import unittest
 import urllib.error
@@ -14,9 +13,9 @@ import urllib.request
 from pathlib import Path
 
 try:
-    from helpers import DB_PATH, ROOT, SERVER_DIR
+    from helpers import DB_PATH, ROOT, SERVER_DIR, temp_dir
 except ImportError:
-    from tests.helpers import DB_PATH, ROOT, SERVER_DIR
+    from tests.helpers import DB_PATH, ROOT, SERVER_DIR, temp_dir
 
 if str(SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(SERVER_DIR))
@@ -41,7 +40,7 @@ def read_json(response):
 @unittest.skipIf(sync_server is None, "server module missing")
 class DictStoreTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = temp_dir()
         self.overlay = Path(self.tmp.name) / "overlay.db"
         self.store = sync_server.DictStore(
             BASE_DB if BASE_DB.exists() else Path(self.tmp.name) / "missing.db",
@@ -193,7 +192,7 @@ class DictHTTPTests(unittest.TestCase):
         sync_server.ADMIN_INVITE_HASH = cls._previous_admin_hash
 
     def setUp(self) -> None:
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = temp_dir()
         token_file = Path(self.tmp.name) / "token"
         token_file.write_text(TOKEN, encoding="utf-8")
         self.overlay = Path(self.tmp.name) / "overlay.db"

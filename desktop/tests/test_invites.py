@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
-import tempfile
 import threading
 import unittest
 import urllib.error
@@ -13,9 +12,9 @@ import urllib.request
 from pathlib import Path
 
 try:
-    from helpers import SERVER_DIR
+    from helpers import SERVER_DIR, temp_dir
 except ImportError:
-    from tests.helpers import SERVER_DIR
+    from tests.helpers import SERVER_DIR, temp_dir
 
 if str(SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(SERVER_DIR))
@@ -50,7 +49,7 @@ class InviteHTTPTests(unittest.TestCase):
         sync_server.ADMIN_INVITE_HASH = cls._previous_admin
 
     def setUp(self) -> None:
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = temp_dir()
         self.server = sync_server.make_server(
             "127.0.0.1", 0, Path(self.tmp.name) / "sync.db"
         )

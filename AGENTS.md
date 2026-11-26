@@ -3,6 +3,7 @@
 仓库是一个 git 仓库，按端分目录：
 
 - `desktop/` 电脑端（PyQt6）
+- `windows/` Windows 端（复用 `desktop/enghelper`，见 `windows/README.md`）
 - `mobile/` 手机端（Android WebView + 原生桥）
 - `server/` 同步服务端
 - `data/`、`docs/`、`scripts/` 共享数据、文档与数据管线
@@ -20,6 +21,10 @@
    `sudo dnf upgrade ./dist/enghelper-<version>-1.fc45.x86_64.rpm`。
 
 手机端改动用 `bash mobile/scripts/build_apk.sh` 出 APK。
+
+Windows 端改动后用 `powershell -ExecutionPolicy Bypass -File windows\scripts\build_exe.ps1` 出
+`dist\windows\EngHelper\EngHelper.exe`；首次准备环境见 `windows/README.md`（或 `windows\setup.ps1 -Dev`）。
+`windows/` 只是平台层，业务代码仍改 `desktop/enghelper`，两端共用。
 
 ## 首次拉取
 

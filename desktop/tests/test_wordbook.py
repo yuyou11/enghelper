@@ -3,21 +3,20 @@
 from __future__ import annotations
 
 import json
-import tempfile
 import unittest
 from pathlib import Path
 
 try:
-    from helpers import ROOT
+    from helpers import ROOT, temp_dir
 except ImportError:
-    from tests.helpers import ROOT
+    from tests.helpers import ROOT, temp_dir
 
 from enghelper.wordbook import WordEntry, WordbookError, WordbookStore
 
 
 class WordbookStoreTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = temp_dir()
         self.store = WordbookStore(Path(self.tmp.name) / "wordbooks")
         self.book = self.store.create("测试词库")
 
@@ -27,7 +26,7 @@ class WordbookStoreTests(unittest.TestCase):
     def test_create_writes_single_json_file(self):
         files = list(self.store.directory.glob("*.json"))
         self.assertEqual(len(files), 1)
-        payload = json.loads(files[0].read_text())
+        payload = json.loads(files[0].read_text(encoding="utf-8"))
         self.assertEqual(payload["format"], "enghelper.wordbook")
         self.assertEqual(payload["name"], "测试词库")
         self.assertEqual(payload["entries"], [])
@@ -106,7 +105,7 @@ class WordbookStoreTests(unittest.TestCase):
         target = Path(self.tmp.name) / "exported.json"
         written = self.store.export("测试词库", target)
         self.assertTrue(written.exists())
-        payload = json.loads(written.read_text())
+        payload = json.loads(written.read_text(encoding="utf-8"))
         self.assertEqual(payload["entries"][0]["word"], "apple")
 
     def test_import_renames_on_conflict(self):

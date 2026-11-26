@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import sys
-import tempfile
 import threading
 import time
 import unittest
@@ -20,9 +19,9 @@ except ImportError:  # pragma: no cover
     QApplication = None
 
 try:
-    from helpers import SERVER_DIR
+    from helpers import SERVER_DIR, temp_dir
 except ImportError:
-    from tests.helpers import SERVER_DIR
+    from tests.helpers import SERVER_DIR, temp_dir
 
 if str(SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(SERVER_DIR))
@@ -47,7 +46,7 @@ class SyncEngineTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
         cls._previous_hash = sync_server.INVITE_HASH
         sync_server.INVITE_HASH = INVITE_HASH
-        cls.tmp = tempfile.TemporaryDirectory()
+        cls.tmp = temp_dir()
         cls.server = sync_server.make_server("127.0.0.1", 0, Path(cls.tmp.name) / "sync.db")
         cls.url = f"http://127.0.0.1:{cls.server.server_address[1]}"
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
@@ -69,7 +68,7 @@ class SyncEngineTests(unittest.TestCase):
         token = SyncClient(self.url).register(self.username, "secret1", INVITE)["token"]
         self.contexts = []
         for tag in ("A", "B"):
-            tmp = tempfile.TemporaryDirectory()
+            tmp = temp_dir()
             self.addCleanup(tmp.cleanup)
             config = Config(Path(tmp.name) / "config.json")
             config.set("wordbook_dir", str(Path(tmp.name) / "wordbooks"))

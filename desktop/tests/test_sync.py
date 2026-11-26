@@ -12,9 +12,9 @@ import unittest
 from pathlib import Path
 
 try:
-    from helpers import SERVER_DIR
+    from helpers import SERVER_DIR, temp_dir
 except ImportError:
-    from tests.helpers import SERVER_DIR
+    from tests.helpers import SERVER_DIR, temp_dir
 
 from enghelper.sync import (
     SyncClient,
@@ -88,7 +88,7 @@ class DeltaTests(unittest.TestCase):
             normalize_server_url("ftp://example.com")
 
     def test_state_roundtrip_and_store_permissions(self):
-        tmp = tempfile.TemporaryDirectory()
+        tmp = temp_dir()
         self.addCleanup(tmp.cleanup)
         path = Path(tmp.name) / "sync.json"
         store = SyncStore(path)
@@ -102,7 +102,8 @@ class DeltaTests(unittest.TestCase):
         self.assertEqual(loaded.state.username, "alice")
         self.assertTrue(loaded.state.enabled)
         self.assertEqual(loaded.state.cursor, 12)
-        self.assertEqual(oct(path.stat().st_mode & 0o777), "0o600")
+        if sys.platform != "win32":  # 0600 is a POSIX concept
+            self.assertEqual(oct(path.stat().st_mode & 0o777), "0o600")
 
     def test_snapshot_roundtrip(self):
         entry = WordEntry(word="abandon", translation="放弃", updated_at="2026-01-01 00:00:00")
@@ -195,7 +196,7 @@ ADMIN_INVITE_HASH = hashlib.sha256(ADMIN_INVITE.encode("utf-8")).hexdigest()
 
 class ServerHarness:
     def __init__(self) -> None:
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = temp_dir()
         self.db = Path(self.tmp.name) / "sync.db"
         self.server = sync_server.make_server("127.0.0.1", 0, self.db)
         self.port = self.server.server_address[1]

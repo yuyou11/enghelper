@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -17,9 +16,9 @@ except ImportError:  # pragma: no cover - Qt is an optional test dependency
     Qt = None
 
 try:
-    from helpers import DB_PATH
+    from helpers import DB_PATH, temp_dir
 except ImportError:
-    from tests.helpers import DB_PATH
+    from tests.helpers import DB_PATH, temp_dir
 
 from enghelper.config import Config
 from enghelper.ui.widgets import CandidateTable
@@ -38,7 +37,7 @@ class UITests(unittest.TestCase):
         from enghelper.ui.theme import apply
 
         apply(self.app)
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = temp_dir()
         self.config = Config(Path(self.tmp.name) / "config.json")
         self.config.set("wordbook_dir", str(Path(self.tmp.name) / "wordbooks"))
         self.config.save()

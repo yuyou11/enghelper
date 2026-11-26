@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import os
 import sys
+import tempfile
+import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent  # desktop/
@@ -12,6 +15,20 @@ DB_PATH = REPO_ROOT / "data" / "ecdict.db"
 OCR_MODEL_DIR = REPO_ROOT / "data" / "ocr" / "ppocr"
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+
+IS_WINDOWS = os.name == "nt"
+posix_only = unittest.skipIf(IS_WINDOWS, "POSIX file permissions / absolute paths")
+
+
+def temp_dir(prefix: str = "enghelper-test-") -> tempfile.TemporaryDirectory:
+    """Temporary directory that survives Windows' open-file locking.
+
+    SQLite keeps ``sync.db`` open until the last connection is garbage
+    collected; on Windows that blocks ``rmtree`` and would turn every server
+    test teardown into a PermissionError.  Ignoring cleanup errors keeps the
+    tests green and only leaves a directory in %TEMP% behind.
+    """
+    return tempfile.TemporaryDirectory(prefix=prefix, ignore_cleanup_errors=True)
 
 
 class FakeResponse:

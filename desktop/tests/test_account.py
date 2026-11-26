@@ -6,14 +6,13 @@ import hashlib
 import json
 import os
 import stat
-import tempfile
 import unittest
 from pathlib import Path
 
 try:
-    from helpers import ROOT  # noqa: F401 - keeps sys.path consistent
+    from helpers import ROOT, temp_dir  # noqa: F401 - keeps sys.path consistent
 except ImportError:
-    from tests.helpers import ROOT  # noqa: F401
+    from tests.helpers import ROOT, temp_dir  # noqa: F401
 
 from enghelper.account import (
     MAX_AVATAR_CHARS,
@@ -30,7 +29,7 @@ INVITE_HASH = hashlib.sha256(INVITE.encode("utf-8")).hexdigest()
 
 class AccountStoreTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = temp_dir()
         self.path = Path(self.tmp.name) / "data" / "account.json"
         self.store = AccountStore(self.path, invite_hash=INVITE_HASH)
 
@@ -49,7 +48,8 @@ class AccountStoreTests(unittest.TestCase):
         self.assertEqual(account.password_algo, "pbkdf2")
         self.assertNotIn("secret1", account.password_hash)
         self.assertEqual(len(account.password_salt), 32)
-        self.assertEqual(stat.S_IMODE(os.stat(self.path).st_mode), 0o600)
+        if os.name == "posix":  # 0600 is a POSIX concept; Windows only has the read-only bit
+            self.assertEqual(stat.S_IMODE(os.stat(self.path).st_mode), 0o600)
 
         reloaded = AccountStore(self.path, invite_hash=INVITE_HASH)
         self.assertTrue(reloaded.is_logged_in())

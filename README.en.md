@@ -334,10 +334,16 @@ server/                     sync server
 ├── enghelper_sync.py       sync server (Python stdlib + SQLite, single file)
 ├── enghelper-sync.service  systemd unit
 └── README.md               deployment, nginx, backup and bandwidth notes
+windows/                    Windows build (reuses desktop/enghelper; see windows/README.md)
+├── main.py                 entry point: platform setup, then the shared main window
+├── platform_win.py         data dirs / DPI / taskbar identity / frame policy
+├── setup.ps1               one-shot environment (venv + deps + dictionary restore)
+├── packaging/              PyInstaller spec, Inno Setup, icon generation
+└── scripts/                exe build and headless smoke test
 data/                       ECDICT / OCR / wordbook data (see DATA.md)
 docs/                       screenshots, manuals, phone audit
 scripts/                    shared data pipeline (ECDICT build, CET / wordbook merges, dict admin)
-dist/                       release artifacts for both ends (RPM / APK, git-ignored)
+dist/                       release artifacts for both ends (RPM / APK / Windows exe, git-ignored)
 README.md / README.en.md    overview
 DATA.md                     dataset notes
 AGENTS.md                   development conventions (build the RPM by default)
