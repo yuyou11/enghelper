@@ -1228,6 +1228,12 @@ async function waitForServer(url, timeoutMs) {
 
     // --- 5g. no-repeat check-in cycle ------------------------------------
     await page.evaluate(() => window.__enghelper.Recite.openCheckin());
+    // The day already has a finished round, so check-in reopens its summary;
+    // "再记一轮" leads back to the start page.
+    await page.waitForFunction(
+      () => document.querySelector("#reciteBody").textContent.includes("本次统计"),
+      { timeout: 5000 });
+    await page.click('[data-rec-act="again"]');
     await page.waitForFunction(
       () => Boolean(document.querySelector("#checkinBooks [data-checkin-book]")),
       { timeout: 5000 });

@@ -271,6 +271,20 @@ function normalizeCheckins(saved) {
       record.wrong = wrong;
       record.perfect = value.perfect === true && wrong.length === 0;
     }
+    if (value.last && typeof value.last === "object") {
+      const lastWrong = [];
+      for (const word of Array.isArray(value.last.wrong) ? value.last.wrong : []) {
+        const clean = String(word || "").trim().toLowerCase();
+        if (clean && !lastWrong.includes(clean)) lastWrong.push(clean);
+      }
+      record.last = {
+        total: Math.max(0, Math.round(Number(value.last.total) || 0)),
+        wrong: lastWrong,
+        book: String(value.last.book || ""),
+        mode: value.last.mode === "zh" ? "zh" : "en",
+        at: normalizeStamp(value.last.at) || record.at,
+      };
+    }
     result[key] = record;
   }
   return result;
@@ -325,6 +339,7 @@ function recordCheckin(count, bookName) {
     book: String(bookName || (previous && previous.book) || ""),
     wrong: previous && Array.isArray(previous.wrong) ? previous.wrong : [],
     perfect: Boolean(previous && previous.perfect),
+    ...(previous && previous.last ? { last: previous.last } : {}),
   };
   persist();
   scheduleCheckinSync();
@@ -347,6 +362,7 @@ function addCheckinWrong(bookName, words) {
     book: String(bookName || (previous && previous.book) || ""),
     wrong: [...wrong],
     perfect: wrong.size === 0 && (previous ? Number(previous.count) || 0 : 0) > 0,
+    ...(previous && previous.last ? { last: previous.last } : {}),
   };
   persist();
   scheduleCheckinSync();
@@ -367,6 +383,7 @@ function clearCheckinWrong(words) {
     book: String(previous.book || ""),
     wrong,
     perfect: wrong.length === 0 && Number(previous.count) > 0,
+    ...(previous.last ? { last: previous.last } : {}),
   };
   persist();
   scheduleCheckinSync();
@@ -399,6 +416,7 @@ function mergeCheckins(remote) {
       // and keep legacy records (no `wrong` key) untracked.
       if (current && Array.isArray(current.wrong)) merged.wrong = current.wrong;
       if (current && current.perfect === true) merged.perfect = true;
+      if (current && current.last) merged.last = current.last;
       state.checkins[key] = merged;
       changed = true;
     }
@@ -4693,6 +4711,9 @@ const Recite = {
   recoveredWords: [],
   remediation: false,
   randomMode: false,
+  // Set when the overlay opens on today's finished round instead of the start
+  // page: the statistics page is rebuilt from this snapshot.
+  summary: null,
 
   book() {
     return state.books.find((book) => book.id === this.bookId) || currentBook();
@@ -4729,6 +4750,31 @@ const Recite = {
     this.bookId = book.id;
     this.bookName = book.name;
     this.showOverlay(book);
+
+    // Already checked in today? Open the last round's statistics page so the
+    // user can go straight back into today's missed words.
+    const record = state.checkins[dateKey()];
+    const last = record && (record.last ||
+      (Array.isArray(record.wrong)
+        ? { total: record.count, wrong: record.wrong, book: record.book, mode: "en" }
+        : null));
+    if (last) {
+      const summaryBook = state.books.find((item) => item.name === last.book);
+      if (summaryBook) {
+        this.bookId = summaryBook.id;
+        this.bookName = summaryBook.name;
+      }
+      this.summary = {
+        total: Math.max(0, Math.round(Number(last.total) || 0)),
+        wrong: Array.isArray(last.wrong) ? [...last.wrong] : [],
+        mode: last.mode === "zh" ? "zh" : "en",
+      };
+      this.mode = this.summary.mode;
+      this.missedWords = [...this.summary.wrong];
+      this.queue = [];
+      this.phase = "end";
+      this.render();
+    }
     return true;
   },
 
@@ -4746,6 +4792,7 @@ const Recite = {
     this.recoveredWords = [];
     this.remediation = false;
     this.randomMode = false;
+    this.summary = null;
     this.runId += 1;
     $("#reciteBookName").textContent = book.name;
     $("#reciteOverlay").classList.remove("hidden");
@@ -4789,6 +4836,7 @@ const Recite = {
     this.missedWords = [];
     this.recoveredWords = [];
     this.remediation = false;
+    this.summary = null;
     if (this.checkin) {
       // A book with nothing left to learn switches to random reinforcement.
       const book = this.book();
@@ -5202,7 +5250,7 @@ const Recite = {
   renderCheckinEnd() {
     const today = dateKey();
     const record = state.checkins[today] || { count: 0 };
-    const total = this.queue.length;
+    const total = this.summary ? this.summary.total : this.queue.length;
     const wrong = this.missedWords.length;
     const correct = Math.max(0, total - wrong);
     const rate = total ? Math.round((correct / total) * 100) : 100;
@@ -5232,7 +5280,9 @@ const Recite = {
         ${perfect
           ? `<span class="recite-end-note">已全部掌握</span>`
           : `<button class="recite-action" data-rec-act="remedy">查漏补缺</button>`}
-        <button class="recite-action primary" data-rec-act="exit">完成</button>
+        ${this.summary
+          ? `<button class="recite-action primary" data-rec-act="again">再记一轮</button>`
+          : `<button class="recite-action primary" data-rec-act="exit">完成</button>`}
       </div>`;
   },
 
@@ -5240,8 +5290,15 @@ const Recite = {
     if (!checkinEnabled()) return;
     if (this.checkinDone) return;
     this.checkinDone = true;
+    const today = dateKey();
     if (this.remediation) {
       if (this.recoveredWords.length) clearCheckinWrong(this.recoveredWords);
+      // Keep today's summary in step: only the words still missed remain.
+      const record = state.checkins[today];
+      if (record && record.last) {
+        record.last = { ...record.last, wrong: [...this.missedWords], at: now() };
+      }
+      persist();
       this.changed = true;
       if (currentSettingsPage === "account") renderCheckinCard();
       return;
@@ -5249,6 +5306,17 @@ const Recite = {
     markCheckinSeen(this.book(), this.queue.map((item) => item.word));
     recordCheckin(this.queue.length, this.bookName);
     addCheckinWrong(this.bookName, this.missedWords);
+    const record = state.checkins[today];
+    if (record) {
+      record.last = {
+        total: this.queue.length,
+        wrong: [...this.missedWords],
+        book: this.bookName,
+        mode: this.mode,
+        at: now(),
+      };
+    }
+    persist();
     this.changed = true;
     if (currentSettingsPage === "account") renderCheckinCard();
   },
@@ -5318,6 +5386,7 @@ const Recite = {
     if (!entries.length) return;
     this.remediation = true;
     this.randomMode = false;
+    this.summary = null;
     this.checkinDone = false;
     this.missedWords = [];
     this.recoveredWords = [];
@@ -5362,6 +5431,13 @@ const Recite = {
       return this.render();
     }
     if (act === "remedy") return this.startRemediation();
+    if (act === "again" && this.summary) {
+      this.summary = null;
+      this.missedWords = [];
+      this.recoveredWords = [];
+      this.phase = "start";
+      return this.render();
+    }
     if (this.phase === "end") {
       if (act === "again") void this.begin(this.mode);
       return;
