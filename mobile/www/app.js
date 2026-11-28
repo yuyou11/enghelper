@@ -4751,23 +4751,21 @@ const Recite = {
     this.bookName = book.name;
     this.showOverlay(book);
 
-    // Already checked in today? Open the last round's statistics page so the
-    // user can go straight back into today's missed words.
+    // Already checked in today? Open today's statistics page (all rounds of
+    // the day) so the user can go straight back into the words still missed.
+    // Legacy records without a missed-word list cannot be summarised this way.
     const record = state.checkins[dateKey()];
-    const last = record && (record.last ||
-      (Array.isArray(record.wrong)
-        ? { total: record.count, wrong: record.wrong, book: record.book, mode: "en" }
-        : null));
-    if (last) {
-      const summaryBook = state.books.find((item) => item.name === last.book);
+    if (record && Array.isArray(record.wrong)) {
+      const summaryBook = state.books.find((item) => item.name === record.book);
       if (summaryBook) {
         this.bookId = summaryBook.id;
         this.bookName = summaryBook.name;
       }
       this.summary = {
-        total: Math.max(0, Math.round(Number(last.total) || 0)),
-        wrong: Array.isArray(last.wrong) ? [...last.wrong] : [],
-        mode: last.mode === "zh" ? "zh" : "en",
+        day: true,
+        total: Math.max(0, Math.round(Number(record.count) || 0)),
+        wrong: [...record.wrong],
+        mode: record.last && record.last.mode === "zh" ? "zh" : "en",
       };
       this.mode = this.summary.mode;
       this.missedWords = [...this.summary.wrong];
@@ -5193,6 +5191,7 @@ const Recite = {
 
   renderReview() {
     const words = this.missedWords.slice();
+    const dayMode = Boolean(this.summary && this.summary.day);
     const book = this.book();
     const rows = words.map((word) => {
       const key = String(word || "").toLowerCase();
@@ -5205,12 +5204,14 @@ const Recite = {
       </div>`;
     }).join("");
     this.setProgress(100);
-    $("#reciteTopText").textContent = "未答对单词";
+    $("#reciteTopText").textContent = dayMode ? "今日未记住" : "未答对单词";
     $("#reciteBody").innerHTML = `
       <div class="recite-start recite-review">
-        <div class="recite-kicker">${esc(this.bookName || "")} · 本轮</div>
-        <h2 class="recite-title">未答对 ${words.length} 个</h2>
-        <p class="recite-sub">${this.remediation ? "这些词这一轮还没记住" : "打卡已经记录，可以针对这些词再记一遍"}</p>
+        <div class="recite-kicker">${esc(this.bookName || "")} · ${dayMode ? "今天" : "本轮"}</div>
+        <h2 class="recite-title">${dayMode ? `今天未记住 ${words.length} 个` : `未答对 ${words.length} 个`}</h2>
+        <p class="recite-sub">${dayMode
+          ? "今天所有轮次里还没记住的词"
+          : this.remediation ? "这些词这一轮还没记住" : "打卡已经记录，可以针对这些词再记一遍"}</p>
         <div class="wrong-list">${rows || `<p class="recite-hint">没有未答对的单词</p>`}</div>
       </div>
       <div class="recite-actions">
@@ -5250,31 +5251,46 @@ const Recite = {
   renderCheckinEnd() {
     const today = dateKey();
     const record = state.checkins[today] || { count: 0 };
+    const dayMode = Boolean(this.summary && this.summary.day);
     const total = this.summary ? this.summary.total : this.queue.length;
     const wrong = this.missedWords.length;
     const correct = Math.max(0, total - wrong);
     const rate = total ? Math.round((correct / total) * 100) : 100;
     const missRate = total ? Math.round((wrong / total) * 100) : 0;
     const perfect = wrong === 0;
-    const kicker = this.remediation ? "查漏补缺" : this.randomMode ? "随机巩固" : "打卡成功";
+    const kicker = dayMode
+      ? "今日打卡"
+      : this.remediation ? "查漏补缺" : this.randomMode ? "随机巩固" : "打卡成功";
     this.setProgress(100);
-    $("#reciteTopText").textContent = this.remediation ? "查漏补缺" : "本次统计";
+    $("#reciteTopText").textContent = dayMode
+      ? "今日统计"
+      : this.remediation ? "查漏补缺" : "本次统计";
+    const cards = dayMode
+      ? `<div><b>${total}</b><span>今日词数</span></div>
+         <div><b>${wrong}</b><span>未记住</span></div>
+         <div><b>${rate}%</b><span>掌握率</span></div>`
+      : `<div><b>${correct}</b><span>答对</span></div>
+         <div><b>${wrong}</b><span>未答对</span></div>
+         <div><b>${rate}%</b><span>正确率</span></div>`;
+    const subtitle = dayMode
+      ? `今天共记 ${total} 个单词，还有 ${wrong} 个没记住（${missRate}%）`
+      : `共 ${total} 个单词，未答对 ${wrong} 个（${missRate}%）`;
+    const link = perfect
+      ? ""
+      : `<button class="recite-link" data-rec-act="review">${dayMode ? "查看今天未记住的单词" : "查看本次未答对单词"}</button>`;
+    const statline = dayMode
+      ? (perfect ? "今天没有遗留的错词" : "点「查漏补缺」重记今天没记住的词")
+      : this.remediation
+        ? (wrong ? `本轮还剩 ${wrong} 个没记住` : "这一轮全部补上了")
+        : `今天累计记词 ${record.count} 个`;
     $("#reciteBody").innerHTML = `
       <div class="recite-end checkin-end">
         <div class="recite-end-kicker">${kicker} · ${today} · ${esc(this.bookName || "")}</div>
-        <h2>本次统计</h2>
-        <p class="recite-end-sub">共 ${total} 个单词，未答对 ${wrong} 个（${missRate}%）</p>
-        <div class="recite-stats">
-          <div><b>${correct}</b><span>答对</span></div>
-          <div><b>${wrong}</b><span>未答对</span></div>
-          <div><b>${rate}%</b><span>正确率</span></div>
-        </div>
-        ${perfect
-          ? ""
-          : `<button class="recite-link" data-rec-act="review">查看本次未答对单词</button>`}
-        <p class="recite-statline">${this.remediation
-          ? (wrong ? `本轮还剩 ${wrong} 个没记住` : "这一轮全部补上了")
-          : `今天累计记词 ${record.count} 个`}</p>
+        <h2>${dayMode ? "今日统计" : "本次统计"}</h2>
+        <p class="recite-end-sub">${subtitle}</p>
+        <div class="recite-stats">${cards}</div>
+        ${link}
+        <p class="recite-statline">${statline}</p>
       </div>
       <div class="recite-actions">
         ${perfect

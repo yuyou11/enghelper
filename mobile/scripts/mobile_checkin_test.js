@@ -170,7 +170,7 @@ async function answerCorrect(page) {
     await sleep(300);
     await page.evaluate(() => window.__enghelper.Recite.openCheckin());
     await page.waitForFunction(
-      () => document.querySelector("#reciteBody").textContent.includes("本次统计"),
+      () => document.querySelector("#reciteBody").textContent.includes("今日统计"),
       { timeout: 5000 });
     const replay = await page.evaluate(() => ({
       phase: window.__enghelper.Recite.phase,
@@ -179,8 +179,9 @@ async function answerCorrect(page) {
       again: Boolean(document.querySelector('[data-rec-act="again"]')),
       startHidden: !document.querySelector("#reciteBody").textContent.includes("选一个词库"),
     }));
-    check("opening check-in after today's round shows its summary again",
-      replay.phase === "end" && replay.text.includes("未答对 1") && replay.remedy &&
+    check("opening check-in after today's round shows the day summary again",
+      replay.phase === "end" && replay.text.includes("今日统计") &&
+        replay.text.includes("还有 1 个没记住") && replay.remedy &&
         replay.again && replay.startHidden, replay);
 
     /* ------------------------------------------------- 4. remediation */
@@ -205,7 +206,7 @@ async function answerCorrect(page) {
 
     await page.evaluate(() => window.__enghelper.Recite.openCheckin());
     await page.waitForFunction(
-      () => document.querySelector("#reciteBody").textContent.includes("本次统计"),
+      () => document.querySelector("#reciteBody").textContent.includes("今日统计"),
       { timeout: 5000 });
     const replayAfter = await page.evaluate(() => ({
       text: document.querySelector("#reciteBody").textContent.replace(/\s+/g, " ").trim(),
@@ -213,9 +214,9 @@ async function answerCorrect(page) {
       remedy: Boolean(document.querySelector('[data-rec-act="remedy"]')),
       again: Boolean(document.querySelector('[data-rec-act="again"]')),
     }));
-    check("the reopened summary reflects the repaired round",
-      replayAfter.text.includes("已全部掌握") && replayAfter.note && !replayAfter.remedy &&
-        replayAfter.again, replayAfter);
+    check("the reopened day summary reflects the repaired round",
+      replayAfter.text.includes("今日统计") && replayAfter.text.includes("已全部掌握") &&
+        replayAfter.note && !replayAfter.remedy && replayAfter.again, replayAfter);
     await page.evaluate(() => window.__enghelper.Recite.close());
     await sleep(250);
 
@@ -298,10 +299,10 @@ async function answerCorrect(page) {
       api.switchTab("library");
       api.Recite.openCheckin();
     });
-    // Today already has a round, so check-in first reopens its summary; the
-    // "再记一轮" action leads to the start page with the random card.
+    // Today already has a round, so check-in first reopens its day summary;
+    // the "再记一轮" action leads to the start page with the random card.
     await page.waitForFunction(
-      () => document.querySelector("#reciteBody").textContent.includes("本次统计"),
+      () => Boolean(document.querySelector('[data-rec-act="again"]')),
       { timeout: 5000 });
     await page.click('[data-rec-act="again"]');
     await page.waitForFunction(() => Boolean(document.querySelector("#checkinBooks [data-checkin-book]")), { timeout: 5000 });
