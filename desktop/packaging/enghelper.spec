@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           enghelper
-Version:        1.0.7
+Version:        1.0.8
 Release:        1%{?dist}
 Summary:        Offline-first English study helper with AI translation and handwriting OCR
 License:        MIT
@@ -91,6 +91,10 @@ install -m 0644 data/ocr/ppocr/det.onnx data/ocr/ppocr/rec.onnx \
 %{_datadir}/enghelper/ocr/ppocr
 
 %changelog
+* Sat Nov 28 2026 EngHelper <enghelper@example.invalid> - 1.0.8-1
+- New application icon: a rectangular book with a capital E, drawn with an
+  extruded page block (front board + straight side faces + page edges)
+- Icon regenerated at 16-1024 px for the desktop package and the launchers
 * Thu Nov 26 2026 EngHelper <enghelper@example.invalid> - 1.0.7-1
 - The selected-tab pill slides between tabs (180 ms, ease-out) while the
   pane still switches immediately

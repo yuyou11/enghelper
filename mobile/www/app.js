@@ -5,7 +5,7 @@
  */
 "use strict";
 
-const APP_VERSION = "2.2.0";
+const APP_VERSION = "2.2.1";
 /* Build variant, set by variant.js (scripts/build_apk.sh swaps it when
    packaging the teacher edition). */
 const PRODUCT_VARIANT = String(window.ENGHELPER_VARIANT || "student").toLowerCase();
@@ -255,11 +255,23 @@ function normalizeCheckins(saved) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) continue;
     if (!value || typeof value !== "object") continue;
     const count = Math.max(0, Math.round(Number(value.count) || 0));
-    result[key] = {
+    const record = {
       count,
       at: normalizeStamp(value.at) || `${key} 00:00:00`,
       book: String(value.book || ""),
     };
+    // Records written before the missed-word feature have no `wrong` key at
+    // all; that absence is what keeps those old dots inert.
+    if (Array.isArray(value.wrong)) {
+      const wrong = [];
+      for (const word of value.wrong) {
+        const clean = String(word || "").trim().toLowerCase();
+        if (clean && !wrong.includes(clean)) wrong.push(clean);
+      }
+      record.wrong = wrong;
+      record.perfect = value.perfect === true && wrong.length === 0;
+    }
+    result[key] = record;
   }
   return result;
 }
@@ -311,10 +323,59 @@ function recordCheckin(count, bookName) {
     count: (previous ? previous.count : 0) + Math.max(0, Math.round(Number(count) || 0)),
     at: now(),
     book: String(bookName || (previous && previous.book) || ""),
+    wrong: previous && Array.isArray(previous.wrong) ? previous.wrong : [],
+    perfect: Boolean(previous && previous.perfect),
   };
   persist();
   scheduleCheckinSync();
   return state.checkins[key];
+}
+
+/* Add today's missed words to the day record.  A day only turns green once it
+   has a check-in and no word is left unremembered. */
+function addCheckinWrong(bookName, words) {
+  const key = dateKey();
+  const previous = state.checkins[key];
+  const wrong = new Set(previous && Array.isArray(previous.wrong) ? previous.wrong : []);
+  for (const word of words || []) {
+    const clean = String(word || "").trim().toLowerCase();
+    if (clean) wrong.add(clean);
+  }
+  state.checkins[key] = {
+    count: previous ? Number(previous.count) || 0 : 0,
+    at: now(),
+    book: String(bookName || (previous && previous.book) || ""),
+    wrong: [...wrong],
+    perfect: wrong.size === 0 && (previous ? Number(previous.count) || 0 : 0) > 0,
+  };
+  persist();
+  scheduleCheckinSync();
+  return state.checkins[key];
+}
+
+/* A word answered correctly during remediation no longer counts as missed for
+   that day; when the list is empty the day turns green. */
+function clearCheckinWrong(words) {
+  const key = dateKey();
+  const previous = state.checkins[key];
+  if (!previous) return null;
+  const drop = new Set((words || []).map((word) => String(word || "").trim().toLowerCase()).filter(Boolean));
+  const wrong = (Array.isArray(previous.wrong) ? previous.wrong : []).filter((word) => !drop.has(word));
+  state.checkins[key] = {
+    count: Number(previous.count) || 0,
+    at: now(),
+    book: String(previous.book || ""),
+    wrong,
+    perfect: wrong.length === 0 && Number(previous.count) > 0,
+  };
+  persist();
+  scheduleCheckinSync();
+  return state.checkins[key];
+}
+
+function checkinWrongWords(key) {
+  const record = state.checkins[key];
+  return record && Array.isArray(record.wrong) ? record.wrong : [];
 }
 
 /* ---------------------------------------------- check-in records (cloud) */
@@ -329,11 +390,16 @@ function mergeCheckins(remote) {
     const count = Math.max(0, Math.round(Number(value.count) || 0));
     const current = state.checkins[key];
     if (!current || count > (Number(current.count) || 0)) {
-      state.checkins[key] = {
+      const merged = {
         count,
         at: normalizeStamp(value.at) || `${key} 00:00:00`,
         book: String(value.book || (current && current.book) || ""),
       };
+      // Missed-word detail lives only on this device; keep it across merges,
+      // and keep legacy records (no `wrong` key) untracked.
+      if (current && Array.isArray(current.wrong)) merged.wrong = current.wrong;
+      if (current && current.perfect === true) merged.perfect = true;
+      state.checkins[key] = merged;
       changed = true;
     }
   }
@@ -2080,7 +2146,12 @@ function openSheet() {
   $("#backdrop").classList.remove("hidden");
 }
 
+let wordDetailBack = null;
+
 function closeSheet() {
+  // The word detail card can sit on top of another sheet (a check-in day, for
+  // example); closing it returns to that sheet instead of emptying the screen.
+  if (wordDetailBack) return closeWordDetail();
   $("#sheet").classList.add("hidden");
   $("#backdrop").classList.add("hidden");
   if (pendingSheet && pendingSheet.resolve) {
@@ -2181,6 +2252,60 @@ async function openWordSheet(entry) {
     $("#sheetAdd").textContent = "已在当前词库";
     toast(result.added.length ? `已加入「${currentBook().name}」` : "词库里已有这个单词");
   });
+}
+
+/* A wrong word opens a read-only detail card on top of whatever list it came
+   from: the round review page (inside the recite overlay) or a day sheet. */
+function bookEntryForWord(word) {
+  const key = String(word || "").toLowerCase();
+  const books = [];
+  if (typeof Recite !== "undefined" && Recite.book()) books.push(Recite.book());
+  books.push(currentBook());
+  for (const book of state.books) books.push(book);
+  for (const book of books) {
+    if (!book || !Array.isArray(book.entries)) continue;
+    const entry = book.entries.find((item) => item && String(item.word || "").toLowerCase() === key);
+    if (entry) return { book, entry };
+  }
+  return { book: null, entry: null };
+}
+
+function openWrongWordDetail(word, options = {}) {
+  const { book, entry } = bookEntryForWord(word);
+  const display = entry ? entry.word : String(word || "");
+  const translation = entry ? String(entry.translation || "") : "";
+  const phonetic = entry ? String(entry.phonetic || "") : "";
+  const tag = entry ? String(entry.tag || "") : "";
+  const source = entry ? String(entry.source || "") : "";
+  const added = entry ? String(entry.added_at || "") : "";
+  wordDetailBack = typeof options.back === "function" ? options.back : null;
+  document.body.classList.add("sheet-over-overlay");
+  $("#sheetContent").innerHTML = `
+    <div class="sheet-word">
+      <h2>${esc(display)}</h2>
+      ${phonetic ? `<span class="phon">[${esc(phonetic)}]</span>` : ""}
+    </div>
+    ${tagsHtml(tag, "")}
+    <div class="sheet-translation">${translation ? esc(translation) : "词库里已经没有这个单词了"}</div>
+    <div class="sheet-meta">状态：${entry ? (entry.mastered ? "已掌握" : "未掌握") : "未收录"}${book ? ` · ${esc(book.name)}` : ""}</div>
+    ${source ? `<div class="sheet-meta">来源：${esc(source)}</div>` : ""}
+    ${added ? `<div class="sheet-meta">加入时间：${esc(added)}</div>` : ""}
+    <div class="sheet-actions">
+      <button class="btn primary grow" id="wordDetailClose">${wordDetailBack ? "返回列表" : "关闭"}</button>
+    </div>`;
+  openSheet();
+  $("#wordDetailClose").addEventListener("click", closeWordDetail);
+}
+
+function closeWordDetail() {
+  const back = wordDetailBack;
+  wordDetailBack = null;
+  document.body.classList.remove("sheet-over-overlay");
+  if (back) {
+    back();
+    return;
+  }
+  closeSheet();
 }
 
 /* ------------------------------------------------------------------- OCR */
@@ -4562,6 +4687,12 @@ const Recite = {
   checkin: false,
   count: CHECKIN_DEFAULT_COUNT,
   checkinDone: false,
+  // Round bookkeeping: words missed this round and (during remediation) the
+  // ones that came back correct.
+  missedWords: [],
+  recoveredWords: [],
+  remediation: false,
+  randomMode: false,
 
   book() {
     return state.books.find((book) => book.id === this.bookId) || currentBook();
@@ -4611,6 +4742,10 @@ const Recite = {
     this.lastAction = "";
     this.changed = false;
     this.checkinDone = false;
+    this.missedWords = [];
+    this.recoveredWords = [];
+    this.remediation = false;
+    this.randomMode = false;
     this.runId += 1;
     $("#reciteBookName").textContent = book.name;
     $("#reciteOverlay").classList.remove("hidden");
@@ -4651,6 +4786,16 @@ const Recite = {
     this.busy = true;
     this.phase = "loading";
     this.lastAction = "";
+    this.missedWords = [];
+    this.recoveredWords = [];
+    this.remediation = false;
+    if (this.checkin) {
+      // A book with nothing left to learn switches to random reinforcement.
+      const book = this.book();
+      this.randomMode = Boolean(book && book.entries.length && !this.unmastered().length);
+    } else {
+      this.randomMode = false;
+    }
     const run = ++this.runId;
     this.renderLoading();
     let items = [];
@@ -4699,10 +4844,22 @@ const Recite = {
     });
     this.centerBookCard(activeCard);
     const left = this.unmastered().length;
+    const total = chosen.entries.length;
     const leftNode = $("#checkinLeft");
-    if (leftNode) leftNode.textContent = `当前词库有 ${left} 个未掌握单词`;
+    if (leftNode) {
+      leftNode.textContent = total && !left
+        ? "该词库已全部掌握，本轮改为随机巩固"
+        : `当前词库有 ${left} 个未掌握单词`;
+      leftNode.classList.toggle("is-random", Boolean(total && !left));
+    }
+    const modeHint = $("#checkinModeHint");
+    if (modeHint) {
+      modeHint.textContent = total && !left
+        ? "从全部单词里随机抽取；记错的词会重新变成未掌握。"
+        : "只从所选词库里抽未掌握的单词；中途退出不算打卡，记完这一轮后记录今天的打卡。";
+    }
     $$("#reciteBody [data-recite-mode]").forEach((button) => {
-      button.disabled = !left;
+      button.disabled = !total;
     });
   },
 
@@ -4736,6 +4893,25 @@ const Recite = {
       entries.push(entry);
     }
     if (this.checkin) {
+      if (this.randomMode) {
+        // 随机巩固: no unmastered words left, so draw from the whole book.
+        // A miss below puts the word back into the unmastered set.
+        entries = [];
+        const seenAll = new Set();
+        for (const entry of book.entries) {
+          if (!entry) continue;
+          const word = String(entry.word || "").trim();
+          const key = word.toLowerCase();
+          if (!word || seenAll.has(key)) continue;
+          seenAll.add(key);
+          entries.push(entry);
+        }
+        for (let index = entries.length - 1; index > 0; index -= 1) {
+          const swap = Math.floor(Math.random() * (index + 1));
+          [entries[index], entries[swap]] = [entries[swap], entries[index]];
+        }
+        return Promise.all(entries.slice(0, this.count).map((entry) => this.enrich(entry)));
+      }
       // No repeats until every word of this book has appeared once.  The
       // per-book cycle is recorded only when a check-in actually finishes.
       const bookKey = checkinSeenKey(book);
@@ -4789,6 +4965,7 @@ const Recite = {
     $("#reciteBookName").textContent = this.bookName || "";
     if (this.phase === "start") return this.renderStart();
     if (this.phase === "loading") return this.renderLoading();
+    if (this.phase === "review") return this.renderReview();
     if (this.phase === "end") return this.renderEnd();
     return this.renderQuestion(this.phase === "answer");
   },
@@ -4826,14 +5003,23 @@ const Recite = {
     const cards = state.books.map((book) => {
       const key = book.id || book.name;
       const left = book.entries.filter((entry) => entry && !entry.mastered).length;
+      const random = book.entries.length > 0 && left === 0;
       const active = key === (this.bookId || "");
-      return `<button type="button" class="checkin-book ${active ? "active" : ""}"
+      return `<button type="button" class="checkin-book ${active ? "active" : ""}${random ? " is-random" : ""}"
         data-checkin-book="${escAttr(key)}" role="option" aria-selected="${active ? "true" : "false"}">
         <span class="checkin-book-name">${esc(book.name)}</span>
-        <span class="checkin-book-meta">未掌握 ${left} 个</span>
+        <span class="checkin-book-meta">${random ? "已全部掌握 · 随机巩固" : `未掌握 ${left} 个`}</span>
       </button>`;
     }).join("");
     const left = this.unmastered().length;
+    const total = (this.book() || { entries: [] }).entries.length;
+    const canStart = total > 0;
+    const leftHint = total && !left
+      ? "该词库已全部掌握，本轮改为随机巩固"
+      : `当前词库有 ${left} 个未掌握单词`;
+    const modeHint = total && !left
+      ? "从全部单词里随机抽取；记错的词会重新变成未掌握。"
+      : "只从所选词库里抽未掌握的单词；中途退出不算打卡，记完这一轮后记录今天的打卡。";
     this.setProgress(0);
     $("#reciteTopText").textContent = "打卡";
     $("#reciteBody").innerHTML = `
@@ -4854,21 +5040,21 @@ const Recite = {
               min="1" max="${CHECKIN_MAX_COUNT}" step="1" value="${this.count || CHECKIN_DEFAULT_COUNT}">
           </label>
         </div>
-        <p class="recite-hint" id="checkinLeft" style="margin-top:6px">当前词库有 ${left} 个未掌握单词</p>
+        <p class="recite-hint" id="checkinLeft" style="margin-top:6px">${leftHint}</p>
         <div class="recite-modes checkin-modes">
-          <button class="recite-mode" data-recite-mode="en" ${left ? "" : "disabled"}>
+          <button class="recite-mode" data-recite-mode="en" ${canStart ? "" : "disabled"}>
             <span class="recite-mode-mark">ENGLISH</span>
             <b>看中文记英文</b>
             <span>看中文释义，回忆英文单词和音标</span>
           </button>
-          <button class="recite-mode" data-recite-mode="zh" ${left ? "" : "disabled"}>
+          <button class="recite-mode" data-recite-mode="zh" ${canStart ? "" : "disabled"}>
             <span class="recite-mode-mark">中文</span>
             <b>看英文记中文</b>
             <span>看英文单词和音标，回忆中文释义</span>
           </button>
         </div>
         <label class="recite-check"><input type="checkbox" id="reciteShowPos" ${this.showPos ? "checked" : ""}> 显示词性</label>
-        <p class="recite-hint">只从所选词库里抽未掌握的单词；中途退出不算打卡，记完这一轮后记录今天的打卡。</p>
+        <p class="recite-hint" id="checkinModeHint">${modeHint}</p>
       </div>`;
     this.centerBookCard($("#checkinBooks .checkin-book.active"));
   },
@@ -4913,7 +5099,9 @@ const Recite = {
     }
     const total = this.queue.length;
     this.setProgress(((this.index + 1) / total) * 100);
-    $("#reciteTopText").textContent = `第 ${this.index + 1} / ${total} 个`;
+    const roundLabel = this.remediation ? "查漏补缺" : this.randomMode ? "随机巩固" : "";
+    $("#reciteTopText").textContent =
+      `${roundLabel ? roundLabel + " · " : ""}第 ${this.index + 1} / ${total} 个`;
 
     const translation = this.cleanTranslation(item.translation) || "暂无释义";
     const posChip = this.showPos && item.pos
@@ -4955,23 +5143,55 @@ const Recite = {
       <div class="recite-actions">${actions}</div>`;
   },
 
+  renderReview() {
+    const words = this.missedWords.slice();
+    const book = this.book();
+    const rows = words.map((word) => {
+      const key = String(word || "").toLowerCase();
+      const entry = book && book.entries.find((item) => item && String(item.word || "").toLowerCase() === key);
+      const display = entry ? entry.word : word;
+      const translation = String((entry && entry.translation) || "").replace(/\n+/g, " ").trim();
+      return `<div class="sheet-word wrong-word" data-wrong-word="${escAttr(display)}" data-wrong-from="review" role="button" tabindex="0">
+        <b>${esc(display)}</b>
+        ${translation ? `<span class="sheet-translation">${esc(translation)}</span>` : ""}
+      </div>`;
+    }).join("");
+    this.setProgress(100);
+    $("#reciteTopText").textContent = "未答对单词";
+    $("#reciteBody").innerHTML = `
+      <div class="recite-start recite-review">
+        <div class="recite-kicker">${esc(this.bookName || "")} · 本轮</div>
+        <h2 class="recite-title">未答对 ${words.length} 个</h2>
+        <p class="recite-sub">${this.remediation ? "这些词这一轮还没记住" : "打卡已经记录，可以针对这些词再记一遍"}</p>
+        <div class="wrong-list">${rows || `<p class="recite-hint">没有未答对的单词</p>`}</div>
+      </div>
+      <div class="recite-actions">
+        <button class="recite-action" data-rec-act="back">返回统计</button>
+        <button class="recite-action primary" data-rec-act="remedy">查漏补缺</button>
+      </div>`;
+  },
+
   renderEnd() {
     if (this.checkin) return this.renderCheckinEnd();
     const book = this.book();
     const remaining = book ? book.entries.filter((entry) => entry && !entry.mastered).length : 0;
+    const total = this.queue.length;
+    const wrong = this.missedWords.length;
+    const correct = Math.max(0, total - wrong);
+    const rate = total ? Math.round((correct / total) * 100) : 100;
     this.setProgress(100);
-    $("#reciteTopText").textContent = "完成";
+    $("#reciteTopText").textContent = "本次统计";
     $("#reciteBody").innerHTML = `
       <div class="recite-end">
-        <div class="recite-celebrate">🎉</div>
-        <h2>恭喜，已完成一轮记词</h2>
-        <p class="recite-end-sub">${esc(book ? book.name : "")}</p>
+        <div class="recite-end-kicker">${esc(book ? book.name : "")} · 本轮完成</div>
+        <h2>本次统计</h2>
+        <p class="recite-end-sub">共 ${total} 个单词，未答对 ${wrong} 个（${100 - rate}%）</p>
         <div class="recite-stats">
-          <div><b>${this.remembered}</b><span>本轮记住</span></div>
-          <div><b>${remaining}</b><span>剩余未掌握</span></div>
+          <div><b>${correct}</b><span>答对</span></div>
+          <div><b>${wrong}</b><span>未答对</span></div>
+          <div><b>${rate}%</b><span>正确率</span></div>
         </div>
-        <p class="recite-statline">本轮记住了 ${this.remembered} 个词，剩余 ${remaining} 个词</p>
-        ${remaining ? "" : `<p class="recite-hint">当前词库已全部掌握</p>`}
+        <p class="recite-statline">本轮记住 ${this.remembered} 个，剩余 ${remaining} 个未掌握</p>
       </div>
       <div class="recite-actions">
         <button class="recite-action" data-rec-act="exit">退出记词</button>
@@ -4982,25 +5202,37 @@ const Recite = {
   renderCheckinEnd() {
     const today = dateKey();
     const record = state.checkins[today] || { count: 0 };
-    const nowDate = new Date();
-    const monthDays = checkinDaysInMonth(nowDate.getFullYear(), nowDate.getMonth()).length;
     const total = this.queue.length;
+    const wrong = this.missedWords.length;
+    const correct = Math.max(0, total - wrong);
+    const rate = total ? Math.round((correct / total) * 100) : 100;
+    const missRate = total ? Math.round((wrong / total) * 100) : 0;
+    const perfect = wrong === 0;
+    const kicker = this.remediation ? "查漏补缺" : this.randomMode ? "随机巩固" : "打卡成功";
     this.setProgress(100);
-    $("#reciteTopText").textContent = "打卡成功";
+    $("#reciteTopText").textContent = this.remediation ? "查漏补缺" : "本次统计";
     $("#reciteBody").innerHTML = `
       <div class="recite-end checkin-end">
-        <div class="recite-celebrate">🏅</div>
-        <h2>恭喜，打卡成功</h2>
-        <p class="recite-end-sub">${today} · ${esc(this.bookName || "")}</p>
+        <div class="recite-end-kicker">${kicker} · ${today} · ${esc(this.bookName || "")}</div>
+        <h2>本次统计</h2>
+        <p class="recite-end-sub">共 ${total} 个单词，未答对 ${wrong} 个（${missRate}%）</p>
         <div class="recite-stats">
-          <div><b>${total}</b><span>本次记词</span></div>
-          <div><b>${monthDays}</b><span>本月打卡</span></div>
+          <div><b>${correct}</b><span>答对</span></div>
+          <div><b>${wrong}</b><span>未答对</span></div>
+          <div><b>${rate}%</b><span>正确率</span></div>
         </div>
-        <p class="recite-statline">今天累计记词 ${record.count} 个，明天继续保持。</p>
+        ${perfect
+          ? ""
+          : `<button class="recite-link" data-rec-act="review">查看本次未答对单词</button>`}
+        <p class="recite-statline">${this.remediation
+          ? (wrong ? `本轮还剩 ${wrong} 个没记住` : "这一轮全部补上了")
+          : `今天累计记词 ${record.count} 个`}</p>
       </div>
       <div class="recite-actions">
-        <button class="recite-action" data-rec-act="exit">完成</button>
-        <button class="recite-action primary" data-rec-act="again">再记一轮</button>
+        ${perfect
+          ? `<span class="recite-end-note">已全部掌握</span>`
+          : `<button class="recite-action" data-rec-act="remedy">查漏补缺</button>`}
+        <button class="recite-action primary" data-rec-act="exit">完成</button>
       </div>`;
   },
 
@@ -5008,8 +5240,15 @@ const Recite = {
     if (!checkinEnabled()) return;
     if (this.checkinDone) return;
     this.checkinDone = true;
+    if (this.remediation) {
+      if (this.recoveredWords.length) clearCheckinWrong(this.recoveredWords);
+      this.changed = true;
+      if (currentSettingsPage === "account") renderCheckinCard();
+      return;
+    }
     markCheckinSeen(this.book(), this.queue.map((item) => item.word));
     recordCheckin(this.queue.length, this.bookName);
+    addCheckinWrong(this.bookName, this.missedWords);
     this.changed = true;
     if (currentSettingsPage === "account") renderCheckinCard();
   },
@@ -5030,6 +5269,75 @@ const Recite = {
     renderLibrary();
   },
 
+  /* During random reinforcement a miss means the word is not actually
+     remembered any more, so it drops back to the unmastered pool. */
+  markUnmastered(word) {
+    const book = this.book();
+    if (!book) return;
+    const key = String(word || "").toLowerCase();
+    const target = book.entries.find((entry) => entry && String(entry.word || "").toLowerCase() === key);
+    if (!target || !target.mastered) return;
+    target.mastered = false;
+    target.updated_at = now();
+    book.updated_at = now();
+    this.changed = true;
+    persist();
+    renderHeader();
+    renderBookSelect();
+    renderLibrary();
+  },
+
+  noteMissed() {
+    const item = this.current();
+    if (!item) return;
+    const word = String(item.word || "").trim();
+    const key = word.toLowerCase();
+    if (key && !this.missedWords.includes(key)) this.missedWords.push(key);
+    if (this.randomMode) this.markUnmastered(word);
+  },
+
+  noteRecovered(word) {
+    if (!this.remediation) return;
+    const key = String(word || "").trim().toLowerCase();
+    if (key && !this.recoveredWords.includes(key)) this.recoveredWords.push(key);
+  },
+
+  /* Remediation round: replay only the words missed in the round that just
+     ended, then show the statistics page again. */
+  startRemediation() {
+    const words = [...this.missedWords];
+    if (!words.length) return;
+    const book = this.book();
+    if (!book) return;
+    const entries = [];
+    for (const word of words) {
+      const key = String(word || "").toLowerCase();
+      const entry = book.entries.find((item) => item && String(item.word || "").toLowerCase() === key);
+      if (entry) entries.push(entry);
+    }
+    if (!entries.length) return;
+    this.remediation = true;
+    this.randomMode = false;
+    this.checkinDone = false;
+    this.missedWords = [];
+    this.recoveredWords = [];
+    this.index = 0;
+    this.remembered = 0;
+    this.lastAction = "";
+    this.phase = "loading";
+    this.busy = true;
+    const run = ++this.runId;
+    this.renderLoading();
+    Promise.all(entries.map((entry) => this.enrich(entry))).then((items) => {
+      if (!this.open || run !== this.runId) return;
+      this.busy = false;
+      this.queue = items;
+      this.index = 0;
+      this.phase = "question";
+      this.render();
+    });
+  },
+
   next() {
     this.index += 1;
     this.lastAction = "";
@@ -5045,16 +5353,31 @@ const Recite = {
 
   action(act) {
     if (act === "exit") return this.close();
+    if (act === "review") {
+      this.phase = "review";
+      return this.render();
+    }
+    if (act === "back") {
+      this.phase = "end";
+      return this.render();
+    }
+    if (act === "remedy") return this.startRemediation();
     if (this.phase === "end") {
       if (act === "again") void this.begin(this.mode);
       return;
     }
     if (this.phase === "answer") {
       if (this.lastAction === "forgot" && act === "next") return this.next();
-      if (this.lastAction === "remembered" && act === "wrong") return this.next();
+      if (this.lastAction === "remembered" && act === "wrong") {
+        this.noteMissed();
+        return this.next();
+      }
       if (this.lastAction === "remembered" && act === "correct") {
         const item = this.current();
-        if (item) this.markMastered(item.word);
+        if (item) {
+          this.markMastered(item.word);
+          this.noteRecovered(item.word);
+        }
         this.remembered += 1;
         return this.next();
       }
@@ -5062,6 +5385,7 @@ const Recite = {
     }
     if (this.phase !== "question") return;
     if (act === "remembered" || act === "forgot") {
+      if (act === "forgot") this.noteMissed();
       this.lastAction = act;
       this.phase = "answer";
       this.render();
@@ -5311,6 +5635,11 @@ function maybeLoadMoreLibrary() {
 function renderLibrary() {
   const book = currentBook();
   if (!book) return;
+  const list = $("#libList");
+  // Re-rendering happens for many reasons (a sync round finishing, a mastery
+  // toggle, the filter) and must never throw the reader back to the top.
+  const keepScroll = list ? list.scrollTop : 0;
+  const keepRows = libraryRendered;
   renderBookSelect();
   const filter = ($("#libFilter").value || "").trim().toLowerCase();
   const onlyUnmastered = $("#onlyUnmastered").checked;
@@ -5323,7 +5652,6 @@ function renderLibrary() {
   entries = entries.slice().sort((a, b) => String(b.added_at || "").localeCompare(String(a.added_at || "")));
   libraryRows = entries;
   libraryRendered = 0;
-  const list = $("#libList");
   if (!list) return;
   if (!entries.length) {
     list.innerHTML = `<div class="empty-block">${book.entries.length
@@ -5332,8 +5660,8 @@ function renderLibrary() {
     return;
   }
   list.innerHTML = "";
-  list.scrollTop = 0;
-  appendLibraryRows(LIBRARY_PAGE_SIZE);
+  appendLibraryRows(Math.max(LIBRARY_PAGE_SIZE, keepRows));
+  if (list && keepScroll) list.scrollTop = keepScroll;
 }
 
 /* ------------------------------------------------------------------ settings */
@@ -7265,6 +7593,10 @@ function buildCheckinPane() {
     const record = state.checkins[key];
     const isToday = key === todayKey;
     const inRange = key >= CHECKIN_START && key <= todayKey;
+    // Only records written after the missed-word feature know their words;
+    // older blue dots stay decorative instead of opening an empty list.
+    const tracked = Boolean(record && Array.isArray(record.wrong));
+    const perfect = Boolean(record && record.perfect);
     let stateClass = "is-out";
     let label = key < CHECKIN_START ? "统计开始前" : "未来日期";
     if (isToday) {
@@ -7274,7 +7606,18 @@ function buildCheckinPane() {
       stateClass = record ? "is-done" : "is-missed";
       label = record ? `已打卡 ${record.count} 词` : "未打卡";
     }
-    cells += `<span class="checkin-cell ${stateClass}" title="${year}年${month + 1}月${day}日 · ${label}"${isToday ? ' aria-current="date"' : ""}>
+    if (perfect) {
+      stateClass += " is-perfect";
+      label += " · 全部记住";
+    }
+    if (tracked) {
+      stateClass += " is-tracked";
+      label += " · 点按查看未记住的单词";
+    }
+    const dayAttrs = tracked
+      ? ` data-checkin-day="${key}" role="button" tabindex="0"`
+      : "";
+    cells += `<span class="checkin-cell ${stateClass}" title="${year}年${month + 1}月${day}日 · ${label}"${dayAttrs}${isToday ? ' aria-current="date"' : ""}>
       <span class="checkin-slot"><span class="checkin-dot"></span></span><span class="checkin-date">${day}</span>
     </span>`;
   }
@@ -7295,15 +7638,61 @@ function buildCheckinPane() {
     <div class="checkin-grid">${cells}</div>
     <div class="checkin-legend">
       <span><i class="checkin-key is-done"></i>打卡</span>
+      <span><i class="checkin-key is-done is-perfect"></i>全部记住</span>
       <span><i class="checkin-key is-missed"></i>未打卡</span>
       <span><i class="checkin-key is-today is-todo"></i>今天未打卡</span>
       <span><i class="checkin-key is-out"></i>统计外</span>
     </div>`;
+  pane.querySelectorAll("[data-checkin-day]").forEach((cell) => {
+    const open = () => openCheckinDaySheet(cell.dataset.checkinDay);
+    cell.addEventListener("click", open);
+    cell.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        open();
+      }
+    });
+  });
   const prev = pane.querySelector("#checkinPrev");
   const next = pane.querySelector("#checkinNext");
   if (prev) prev.addEventListener("click", () => shiftCheckinMonth(-1));
   if (next) next.addEventListener("click", () => shiftCheckinMonth(1));
   return pane;
+}
+
+/* The day detail and the round review share one sheet style: the global
+   bottom sheet, so they slide up exactly like every other sheet. */
+function dayWordRows(day, record) {
+  const words = Array.isArray(record.wrong) ? record.wrong : [];
+  const book = state.books.find((item) => item && item.name === record.book) || currentBook();
+  return words.map((word) => {
+    const key = String(word || "").toLowerCase();
+    const entry = book && book.entries.find((item) => item && String(item.word || "").toLowerCase() === key);
+    const display = entry ? entry.word : word;
+    const translation = String((entry && entry.translation) || "").replace(/\n+/g, " ").trim();
+    return `<div class="sheet-word wrong-word" data-wrong-word="${escAttr(display)}"
+      data-wrong-from="day" data-wrong-day="${escAttr(day)}" role="button" tabindex="0">
+      <b>${esc(display)}</b>
+      ${translation ? `<span class="sheet-translation">${esc(translation)}</span>` : ""}
+      <span class="wrong-state ${entry && entry.mastered ? "is-mastered" : ""}">${entry && entry.mastered ? "已掌握" : "未掌握"}</span>
+    </div>`;
+  }).join("");
+}
+
+function openCheckinDaySheet(day) {
+  const record = state.checkins[day];
+  if (!record || !Array.isArray(record.wrong)) return;
+  const rows = dayWordRows(day, record);
+  $("#sheetContent").innerHTML = `
+    <div class="sheet-word day-head">
+      <h2>${esc(day)}</h2>
+      <span class="phon">${esc(record.book || "打卡记录")}</span>
+    </div>
+    <p class="hint">已打卡 ${record.count} 词 · 未记住 ${record.wrong.length} 个</p>
+    <div class="wrong-list">${rows || `<p class="hint">当天没有未记住的单词</p>`}</div>
+    <div class="sheet-actions"><button class="btn" id="daySheetClose">关闭</button></div>`;
+  $("#daySheetClose").addEventListener("click", closeSheet);
+  openSheet();
 }
 
 function renderCheckinCard(direction) {
@@ -8167,6 +8556,17 @@ function bindStaticUI() {
     }
   });
 
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    const node = event.target.closest && event.target.closest("[data-wrong-word]");
+    if (!node) return;
+    event.preventDefault();
+    const from = node.dataset.wrongFrom;
+    const day = node.dataset.wrongDay || "";
+    openWrongWordDetail(node.dataset.wrongWord, {
+      back: from === "day" ? () => openCheckinDaySheet(day) : null,
+    });
+  });
   document.addEventListener("click", async (event) => {
     const addWord = event.target.closest("[data-add-word]");
     if (addWord) {
@@ -8212,6 +8612,15 @@ function bindStaticUI() {
       if (image) {
         enqueueCrops([{ dataUrl: image.dataUrl, name: image.name, existingId: image.id }]);
       }
+      return;
+    }
+    const wrongWord = event.target.closest("[data-wrong-word]");
+    if (wrongWord) {
+      const from = wrongWord.dataset.wrongFrom;
+      const day = wrongWord.dataset.wrongDay || "";
+      openWrongWordDetail(wrongWord.dataset.wrongWord, {
+        back: from === "day" ? () => openCheckinDaySheet(day) : null,
+      });
       return;
     }
     const removeImage = event.target.closest("[data-remove-image]");

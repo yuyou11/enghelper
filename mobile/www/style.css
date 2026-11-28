@@ -2539,6 +2539,16 @@ body.shelf-dragging {
   pointer-events: none;
 }
 
+/* A detail card opened from a full-screen overlay (the round review) must sit
+   above it; the base sheet is z-index 50, the recite overlay is 200. */
+body.sheet-over-overlay .sheet {
+  z-index: 300;
+}
+
+body.sheet-over-overlay .backdrop {
+  z-index: 290;
+}
+
 .sheet {
   position: fixed;
   left: 0;
@@ -3485,6 +3495,142 @@ body.recite-open {
   color: #475569;
 }
 
+/* The round summary is a page of its own and enters with the same fade+rise
+   the rest of the app uses; nothing here slides or bounces. */
+.recite-end {
+  animation: recite-page-in 0.2s ease both;
+}
+
+@keyframes recite-page-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+.recite-end-kicker {
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.2px;
+  color: #2563eb;
+}
+
+/* Inline "view the words" entry: a link, not another block-level button. */
+.recite-link {
+  margin-top: 14px;
+  padding: 4px 2px;
+  border: 0;
+  background: none;
+  color: #2563eb;
+  font-size: 14px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1.5px;
+  cursor: pointer;
+}
+
+.recite-link:active {
+  opacity: 0.65;
+}
+
+/* Sits in the action row where 查漏补缺 would be, at the same type size as a
+   button so the row keeps its rhythm. */
+.recite-end-note {
+  flex: 1;
+  align-self: center;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+.recite-start,
+.recite-end {
+  animation: recite-page-in 0.2s ease both;
+}
+
+.recite-review {
+  min-height: 0;
+}
+
+.recite-review .wrong-list {
+  flex: 1;
+  min-height: 0;
+  margin-top: 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.wrong-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 10px 0 4px;
+}
+
+.sheet-word.wrong-word {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 9px 2px;
+  border-bottom: 1px solid #eef2f7;
+}
+
+.sheet-word.wrong-word:last-child {
+  border-bottom: 0;
+}
+
+.sheet-word.wrong-word b {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.sheet-word.wrong-word .sheet-translation {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: #64748b;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-wrong-word] {
+  cursor: pointer;
+  border-radius: 10px;
+  transition: background 0.15s ease;
+}
+
+[data-wrong-word]:hover,
+[data-wrong-word]:focus-visible {
+  background: #f5f8ff;
+  outline: none;
+}
+
+[data-wrong-word]:active {
+  background: #eef4ff;
+}
+
+.wrong-state {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #b45309;
+  font-size: 10.5px;
+  font-weight: 650;
+}
+
+.wrong-state.is-mastered {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.day-head .phon {
+  color: #64748b;
+  font-size: 13px;
+}
+
 .recite-loading {
   flex: 1;
   display: grid;
@@ -4221,6 +4367,12 @@ body.library-edit .checkin-fab {
   color: var(--muted);
 }
 
+/* A fully mastered book switches to random reinforcement. */
+.checkin-book.is-random .checkin-book-meta {
+  color: #15803d;
+  font-weight: 650;
+}
+
 .checkin-book.active {
   border-color: var(--accent);
   background: var(--accent-soft);
@@ -4486,6 +4638,40 @@ html.variant-teacher .checkin-fab {
   box-shadow: 0 0 0 4px rgba(15, 23, 42, 0.12);
 }
 
+/* A day whose round ended with every word remembered. */
+.checkin-cell.is-perfect .checkin-dot {
+  background: #22c55e;
+}
+
+.checkin-cell.is-today.is-perfect .checkin-dot {
+  background: #22c55e;
+  box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.16);
+}
+
+/* Older days have no missed-word detail; they stay inert and unclickable. */
+.checkin-cell.is-tracked {
+  cursor: pointer;
+}
+
+.checkin-cell.is-tracked .checkin-dot {
+  transition: transform 0.16s ease;
+}
+
+.checkin-cell.is-tracked:hover .checkin-dot,
+.checkin-cell.is-tracked:focus-visible .checkin-dot {
+  transform: scale(1.22);
+}
+
+.checkin-cell.is-tracked:active .checkin-dot {
+  transform: scale(0.94);
+}
+
+.checkin-cell:focus-visible {
+  outline: 2px solid rgba(37, 99, 235, 0.45);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
 .checkin-cell.is-today .checkin-date {
   color: #0f172a;
   font-weight: 700;
@@ -4518,6 +4704,10 @@ html.variant-teacher .checkin-fab {
 
 .checkin-key.is-done {
   background: #2563eb;
+}
+
+.checkin-key.is-done.is-perfect {
+  background: #22c55e;
 }
 
 .checkin-key.is-missed {

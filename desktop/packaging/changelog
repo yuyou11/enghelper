@@ -1,3 +1,11 @@
+enghelper (1.0.8) unstable; urgency=medium
+
+  * 应用图标改为新版：矩形书本 + 大写 E，书页厚度用等轴挤出绘制（前板、
+    直线侧面与书页切口），取代原来「蓝底白 E」的方案。
+  * 图标按 16–1024px 重新生成，桌面包与各启动器一致。
+
+ -- EngHelper <enghelper@example.com>  Sat, 28 Nov 2026 20:10:00 +0800
+
 enghelper (1.0.7) unstable; urgency=medium
 
   * 顶部胶囊标签加入滑动动画：切换标签时白色胶囊在 180ms 内滑到新标签，

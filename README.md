@@ -49,7 +49,7 @@ uv pip install --python .venv/bin/python \
 或者安装 DEB（推荐给普通用户）：
 
 ```bash
-sudo apt install ./dist/enghelper_1.0.7_all.deb
+sudo apt install ./dist/enghelper_1.0.8_all.deb
 enghelper
 ```
 
@@ -342,8 +342,8 @@ OCR 截图使用本地 PP-OCRv6 模型（不联网）；跑测试需要 `.venv` 
 
 ## 手机版（Android APK）
 
-- 安装包：`dist/EngHelper-2.2.0.apk`（约 37 MB，Android 10+），已用自签名密钥签名；
-  教师版 `dist/EngHelper-Teacher-2.2.0.apk` 去掉打卡功能，独立包名，可与普通版同时安装。
+- 安装包：`dist/EngHelper-2.2.1.apk`（约 37 MB，Android 10+），已用自签名密钥签名；
+  教师版 `dist/EngHelper-Teacher-2.2.1.apk` 去掉打卡功能，独立包名，可与普通版同时安装。
   体积主要来自内置的 PP-OCRv6_tiny 模型（6 MB）与 ONNX Runtime（arm64-v8a / x86_64）。
 - 界面：原生 WebView 承载单页 UI，底部四个标签（查词 / AI 翻译 / 识别 / 词库）＋ 设置。
 - 查词页两种状态：还没输入时搜索框和三个匹配按钮浮在屏幕中央、不显示卡片轮廓；查询后模式按钮收起、搜索框滑到顶部，下方淡入结果卡片；再点顶部搜索框可滑回中央。
@@ -403,15 +403,15 @@ OCR 截图使用本地 PP-OCRv6 模型（不联网）；跑测试需要 `.venv` 
   截图在 `docs/mobile-screenshots/`。
 
 ```bash
-bash mobile/scripts/build_apk.sh                   # 输出 dist/EngHelper-2.2.0.apk
-VARIANT=teacher bash mobile/scripts/build_apk.sh   # 教师版 dist/EngHelper-Teacher-2.2.0.apk
+bash mobile/scripts/build_apk.sh                   # 输出 dist/EngHelper-2.2.1.apk
+VARIANT=teacher bash mobile/scripts/build_apk.sh   # 教师版 dist/EngHelper-Teacher-2.2.1.apk
 ```
 
 桌面 DEB 的构建与安装：
 
 ```bash
 bash desktop/scripts/build_deb.sh
-sudo apt install ./dist/enghelper_1.0.7_all.deb
+sudo apt install ./dist/enghelper_1.0.8_all.deb
 ```
 
 打包脚本会把词典放到 `/usr/share/enghelper/ecdict.db`，把 `main.py` 与 `enghelper/`

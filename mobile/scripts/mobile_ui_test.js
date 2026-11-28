@@ -1201,7 +1201,7 @@ async function waitForServer(url, timeoutMs) {
       await sleep(180);
     }
     await page.waitForFunction(
-      () => document.querySelector("#reciteBody").textContent.includes("恭喜，打卡成功"),
+      () => document.querySelector("#reciteBody").textContent.includes("本次统计"),
       { timeout: 5000 });
     const checkinDone = await page.evaluate(() => {
       const record = window.__enghelper.state.checkins[window.__enghelper.dateKey()];
@@ -1211,13 +1211,15 @@ async function waitForServer(url, timeoutMs) {
         queue: window.__enghelper.Recite.queue.length,
         queueWords: window.__enghelper.Recite.queue.map((item) => item.word),
         count: window.__enghelper.Recite.count,
-        medal: Boolean(document.querySelector(".checkin-end .recite-celebrate")),
+        note: Boolean(document.querySelector(".recite-end-note")),
+        ratio: document.querySelector(".checkin-end .recite-statline")?.textContent || "",
       };
     });
-    check("check-in ends with the congrats screen and records today",
-      checkinDone.text.includes("恭喜，打卡成功") && checkinDone.medal &&
-        checkinDone.queue === 5 && checkinDone.count === 5 &&
-        checkinDone.record && checkinDone.record.count === 5, checkinDone);
+    check("check-in ends with the statistics screen and records today",
+      checkinDone.text.includes("本次统计") && checkinDone.text.includes("已全部掌握") &&
+        checkinDone.note && checkinDone.queue === 5 && checkinDone.count === 5 &&
+        checkinDone.record && checkinDone.record.count === 5 &&
+        checkinDone.record.perfect === true, checkinDone);
     await page.screenshot({ path: path.join(OUT, "23-checkin-done.png") });
     await page.click('[data-rec-act="exit"]');
     await sleep(300);
@@ -1525,10 +1527,10 @@ async function waitForServer(url, timeoutMs) {
       calendarState.aboutGone && calendarState.title === calendarState.expectedTitle &&
         calendarState.checkedDays === 1 && calendarState.outsideDays > 0 &&
         calendarState.nextDisabled, calendarState);
-    check("dot chart marks today bigger and blue after checking in",
+    check("dot chart marks today bigger and green after a perfect check-in",
       Math.abs(calendarState.todaySize - 19.5) <= 0.6 && calendarState.todaySize > calendarState.normalSize &&
-        calendarState.todayClass.includes("is-done") &&
-        calendarState.todayColor === "rgb(37, 99, 235)" && calendarState.todayRecord, calendarState);
+        calendarState.todayClass.includes("is-done") && calendarState.todayClass.includes("is-perfect") &&
+        calendarState.todayColor === "rgb(34, 197, 94)" && calendarState.todayRecord, calendarState);
     check("today's larger dot keeps the same centre line as other days",
       Math.abs(calendarState.todayCenterY - calendarState.normalCenterY) <= 1,
       { today: calendarState.todayCenterY, normal: calendarState.normalCenterY });
