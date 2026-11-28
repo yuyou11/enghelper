@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from PyQt6.QtCore import QPointF, QRectF, QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPixmap
-from PyQt6.QtWidgets import QAbstractButton, QHBoxLayout, QStyle, QWidget
+from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen
+from PyQt6.QtWidgets import QAbstractButton, QHBoxLayout, QWidget
 
 HIT_SIZE = QSize(32, 28)
-ICON_SIZE = 16
+ICON_BOX = 12.0
 HOVER_DIAMETER = 26
 
 BUTTON_GAP = 6
@@ -18,36 +18,6 @@ HOVER_BACKGROUND = QColor(15, 23, 42, 22)
 PRESSED_BACKGROUND = QColor(15, 23, 42, 40)
 CLOSE_HOVER = QColor("#da4453")
 CLOSE_PRESSED = QColor("#c03645")
-FALLBACK_ICONS = {
-    "window-minimize": QStyle.StandardPixmap.SP_TitleBarMinButton,
-    "window-maximize": QStyle.StandardPixmap.SP_TitleBarMaxButton,
-    "window-restore": QStyle.StandardPixmap.SP_TitleBarNormalButton,
-    "window-close": QStyle.StandardPixmap.SP_TitleBarCloseButton,
-}
-
-
-def _icon(name: str) -> QIcon:
-    icon = QIcon.fromTheme(name)
-    if not icon.isNull():
-        return icon
-    pixmap = FALLBACK_ICONS.get(name)
-    if pixmap is None:
-        return QIcon()
-    from PyQt6.QtWidgets import QApplication
-
-    style = QApplication.style()
-    return style.standardIcon(pixmap) if style is not None else QIcon()
-
-
-def _tinted(icon: QIcon, color: QColor, size: int = ICON_SIZE) -> QPixmap:
-    pixmap = icon.pixmap(QSize(size, size))
-    if pixmap.isNull():
-        return pixmap
-    painter = QPainter(pixmap)
-    painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
-    painter.fillRect(pixmap.rect(), color)
-    painter.end()
-    return pixmap
 
 
 class WindowButton(QAbstractButton):
@@ -56,7 +26,6 @@ class WindowButton(QAbstractButton):
     def __init__(self, icon_name: str, tooltip: str, danger: bool = False, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._icon_name = icon_name
-        self._icon = _icon(icon_name)
         self._danger = danger
         self._inactive = False
         self.setFixedSize(HIT_SIZE)
@@ -71,7 +40,6 @@ class WindowButton(QAbstractButton):
         if name == self._icon_name:
             return
         self._icon_name = name
-        self._icon = _icon(name)
         self.update()
 
     def set_inactive(self, inactive: bool) -> None:
@@ -101,22 +69,49 @@ class WindowButton(QAbstractButton):
                 background = CLOSE_PRESSED if pressed else CLOSE_HOVER
             else:
                 background = PRESSED_BACKGROUND if pressed else HOVER_BACKGROUND
-            radius = HOVER_DIAMETER / 2.0
             path = QPainterPath()
-            path.addEllipse(QPointF(center), radius, radius)
+            path.addEllipse(QPointF(center), HOVER_DIAMETER / 2.0, HOVER_DIAMETER / 2.0)
             painter.fillPath(path, background)
 
         color = self._accent(hovered)
-        pixmap = _tinted(self._icon, color)
-        if not pixmap.isNull():
-            target = QRectF(
-                center.x() - ICON_SIZE / 2.0,
-                center.y() - ICON_SIZE / 2.0,
-                ICON_SIZE,
-                ICON_SIZE,
-            )
-            painter.drawPixmap(target.toRect(), pixmap)
+        self._paint_glyph(painter, center, color)
         painter.end()
+
+    def _paint_glyph(self, painter: QPainter, center: QPointF, color: QColor) -> None:
+        """Draw the Breeze window-control glyph ourselves.
+
+        Qt themes are unreliable here: this KF6 Breeze build aliases
+        ``window-minimize`` to ``go-down`` and ``window-maximize`` to
+        ``go-up``, which rendered chevrons instead of a bar and a square.
+        """
+        pen = QPen(color, 1.4)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+
+        half = ICON_BOX / 2.0
+        left = center.x() - half
+        right = center.x() + half
+        top = center.y() - half
+        bottom = center.y() + half
+
+        if self._icon_name == "window-close":
+            painter.drawLine(QPointF(left + 1, top + 1), QPointF(right - 1, bottom - 1))
+            painter.drawLine(QPointF(right - 1, top + 1), QPointF(left + 1, bottom - 1))
+        elif self._icon_name == "window-minimize":
+            y = center.y() + half - 1.2
+            painter.drawLine(QPointF(left + 1.4, y), QPointF(right - 1.4, y))
+        elif self._icon_name == "window-restore":
+            offset = 2.6
+            painter.drawRect(QRectF(left + 0.6, top + 0.6, ICON_BOX - offset - 1.2, ICON_BOX - offset - 1.2))
+            painter.drawRect(
+                QRectF(left + 0.6 + offset, top + 0.6 + offset, ICON_BOX - offset - 1.2, ICON_BOX - offset - 1.2)
+            )
+        else:  # window-maximize
+            painter.drawRoundedRect(
+                QRectF(left + 1.2, top + 1.2, ICON_BOX - 2.4, ICON_BOX - 2.4), 1.2, 1.2
+            )
 
 
 class WindowButtons(QWidget):
