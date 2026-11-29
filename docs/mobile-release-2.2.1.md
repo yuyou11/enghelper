@@ -2,7 +2,7 @@
 
 - 对比版本：2.2.0（versionCode 59）→ **2.2.1（versionCode 60）**
 - 发布包：`dist/EngHelper-2.2.1.apk`（约 37 MB，Android 10+，`com.enghelper.app`）
-- 包校验：`sha256 0580c664fd6451cb4bbf8bd6db5a7810fd3c732c55897398aa4858ab27d0da6f`
+- 包校验：`sha256 f006fbd26c1c4fedba52f8a58ceba34107e93f259c2643bb7e5a645b140916e0`
 - 日期：2026-11-28
 
 一句话：**打卡从「记完给个恭喜」变成「记完看统计、查错词、查漏补缺」**，同时换上新图标。
