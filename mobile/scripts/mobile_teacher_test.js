@@ -23,6 +23,10 @@ process.env.PUPPETEER_CACHE_DIR = path.join(PUPPETEER_DIR, ".puppeteer");
 
 const puppeteer = require(path.join(PUPPETEER_DIR, "node_modules", "puppeteer"));
 
+const LOCAL_CHROME = path.join(PUPPETEER_DIR, "chrome-linux64", "chrome");
+const CHROME_EXECUTABLE = process.env.PUPPETEER_EXECUTABLE_PATH ||
+  (fs.existsSync(LOCAL_CHROME) ? LOCAL_CHROME : undefined);
+
 let failedChecks = 0;
 
 function check(name, ok, detail) {
@@ -76,7 +80,8 @@ async function waitForServer(url, timeoutMs) {
 
     const browser = await puppeteer.launch({
       headless: "new",
-      args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
+      executablePath: CHROME_EXECUTABLE,
+      args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--password-store=basic"],
       env: { ...process.env, HOME: path.join(PUPPETEER_DIR, ".home") },
     });
     const page = await browser.newPage();
