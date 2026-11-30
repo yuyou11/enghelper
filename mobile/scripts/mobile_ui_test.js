@@ -8,9 +8,9 @@
  *
  *   cd .cache/pptr && npm install puppeteer@23
  *
- * KDE's OSCrypt backend talks to KWallet; while the wallet is locked (the
- * desktop session is locked, so no one can answer the prompt) every launch
- * stalls 25-50 s, so force the basic password store.  Set
+ * KDE's OSCrypt backend talks to KWallet, and a locked wallet makes every
+ * launch stall 25-50 s, so force the basic password store: headless runs must
+ * not depend on whether the desktop session happens to be unlocked.  Set
  * PUPPETEER_EXECUTABLE_PATH to override the browser.
  *
  * Not needed to build the APK.

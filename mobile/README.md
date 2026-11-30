@@ -411,9 +411,9 @@ cd .cache/pptr && npm install puppeteer@23   # 仅第一次
 ```
 
 > 脚本优先使用 `.cache/pptr/chrome-linux64/chrome`（可用 `PUPPETEER_EXECUTABLE_PATH`
-> 覆盖），并统一加 `--password-store=basic`：KDE 的 KWallet 在锁屏/锁钱包状态下
-> 每次启动会卡 25–50 秒。旧版 Chrome（≤131）的新 headless 在这台机器上发不出
-> HTTP 请求，需要时可用 `ENGHELPER_HEADLESS=old` 回退。
+> 覆盖），并统一加 `--password-store=basic`：KDE 的 KWallet 在锁钱包时每次启动会
+> 卡 25–50 秒，无头测试不该依赖桌面是否解锁。旧版 Chrome（≤131）的新 headless
+> 在这台机器上发不出 HTTP 请求，需要时可用 `ENGHELPER_HEADLESS=old` 回退。
 
 > 无头浏览器用 `bridge-mock.js` 模拟原生桥接，真实 APK 里由 `WebBridge.java` 提供。
 
