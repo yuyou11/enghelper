@@ -434,8 +434,60 @@ async function waitForServer(url, timeoutMs) {
     check("translation clear only clears (no focus/IME)",
       clearState.value === "" && !clearState.focused, clearState);
 
-    // --- 4. OCR: local switch controls engine, card, strip, results ------
+    // --- 4. OCR: wordbook bar, local switch controls engine, card, strip, results
     await switchTo(page, "ocr");
+
+    const ocrBookBar = await page.evaluate(() => ({
+      title: document.getElementById("ocrBookTitle").textContent,
+      label: document.getElementById("ocrBookLabel").textContent,
+      engine: document.getElementById("ocrEngineLink").textContent.trim(),
+      barText: document.getElementById("ocrBookBar").textContent,
+    }));
+    check("ocr: recognition page switches wordbooks, not engines",
+      ocrBookBar.title === "四级核心词" && ocrBookBar.label.includes("词") &&
+        ocrBookBar.engine.includes("识别引擎") && !ocrBookBar.barText.includes("PP-OCRv6"),
+      ocrBookBar);
+
+    await page.evaluate(() => {
+      const api = window.__enghelper;
+      api.state.books.push({
+        id: "ocr-pick-test", name: "OCR 测试词库",
+        created_at: "2026-11-20 10:00:00", updated_at: "2026-11-20 10:00:00", entries: [],
+      });
+      api.save();
+      api.renderShelf();
+    });
+    await page.click("#ocrBookBar");
+    await page.waitForFunction(
+      () => Boolean(document.querySelector('[data-pick-book="ocr-pick-test"]')),
+      { timeout: 5000 }
+    );
+    await sleep(300);
+    await page.click('[data-pick-book="ocr-pick-test"]');
+    await page.waitForFunction(
+      () => window.__enghelper.state.current === "OCR 测试词库",
+      { timeout: 5000 }
+    );
+    await sleep(250);
+    const ocrBookSwitched = await page.evaluate(() => ({
+      current: window.__enghelper.state.current,
+      closed: document.getElementById("sheet").classList.contains("hidden"),
+      title: document.getElementById("ocrBookTitle").textContent,
+      hint: document.getElementById("bookHint").textContent,
+    }));
+    check("ocr: picking a wordbook in the sheet switches the current book",
+      ocrBookSwitched.current === "OCR 测试词库" && ocrBookSwitched.closed &&
+        ocrBookSwitched.title === "OCR 测试词库" &&
+        ocrBookSwitched.hint.includes("OCR 测试词库"), ocrBookSwitched);
+    await page.evaluate(() => {
+      const api = window.__enghelper;
+      api.state.current = "四级核心词";
+      api.state.books = api.state.books.filter((book) => book.name !== "OCR 测试词库");
+      api.save();
+      api.renderShelf();
+      api.renderHeader();
+    });
+    await sleep(150);
 
     const toggledOff = await page.evaluate(() => {
       const input = document.querySelector("#ocrLocalToggle");
@@ -443,7 +495,7 @@ async function waitForServer(url, timeoutMs) {
       input.dispatchEvent(new Event("change", { bubbles: true }));
       return {
         localEnabled: window.__enghelper.state.settings.ocr.localEnabled,
-        label: document.querySelector("#ocrModeLabel").textContent,
+        label: document.querySelector("#ocrEngineLink").textContent,
         summary: document.querySelector("#ocrSummaryRow").textContent,
       };
     });
@@ -453,7 +505,7 @@ async function waitForServer(url, timeoutMs) {
       input.dispatchEvent(new Event("change", { bubbles: true }));
       return {
         localEnabled: window.__enghelper.state.settings.ocr.localEnabled,
-        label: document.querySelector("#ocrModeLabel").textContent,
+        label: document.querySelector("#ocrEngineLink").textContent,
       };
     });
     const settingsOcr = await page.evaluate(() => {
@@ -465,7 +517,7 @@ async function waitForServer(url, timeoutMs) {
     });
     check("ocr local switch controls the engine",
       toggledOff.localEnabled === false && toggledOff.label.includes("百度") &&
-        toggledOn.localEnabled === true && toggledOn.label.includes("PP-OCRv6") &&
+        toggledOn.localEnabled === true && toggledOn.label.includes("本地") &&
         settingsOcr.hasSwitch && !settingsOcr.hasOptionalLabel,
       { toggledOff, toggledOn, settingsOcr });
     console.log("ocr switch:", { toggledOff, toggledOn, settingsOcr });
@@ -697,6 +749,24 @@ async function waitForServer(url, timeoutMs) {
       ocrAfterResultBack.mode === "idle" && ocrAfterResultBack.contentDisplay === "none" &&
         ocrAfterResultBack.thumbs === 2 && ocrAfterResultBack.thumbWidth >= 60 &&
         ocrAfterResultBack.topHeight > 20 && ocrAfterResultBack.bottomHeight > 100, ocrAfterResultBack);
+
+    // Removing a picture after a run must not leave the old summary behind.
+    const statsBeforeRemoval = await page.evaluate(
+      () => document.getElementById("ocrStatus").textContent
+    );
+    await page.evaluate(() => document.querySelector("[data-remove-image]").click());
+    await sleep(250);
+    const statsAfterRemoval = await page.evaluate(() => ({
+      thumbs: document.querySelectorAll("#thumbs .thumb").length,
+      status: document.getElementById("ocrStatus").textContent,
+      total: document.getElementById("imageCount").textContent,
+    }));
+    check("ocr: removing an image updates the recognition summary",
+      statsBeforeRemoval.includes("2 张图片") && statsAfterRemoval.thumbs === 1 &&
+        statsAfterRemoval.total === "1 张" &&
+        statsAfterRemoval.status.includes("重新识别") &&
+        !statsAfterRemoval.status.includes("2 张图片"),
+      { statsBeforeRemoval, statsAfterRemoval });
 
     // --- 5. library shelf: two-column rack + edit mode --------------------
     await page.evaluate(() => {

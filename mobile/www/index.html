@@ -76,7 +76,7 @@
                 <b id="aiSummaryName">DeepSeek</b>
                 <small id="aiSummaryModel">deepseek-chat</small>
               </span>
-              <span class="ai-bar-action" id="ocrModeAction">设置</span>
+              <span class="ai-bar-action">设置</span>
               <svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"></path></svg>
             </button>
           </div>
@@ -148,17 +148,20 @@
 
             <div class="ocr-collapse ocr-bottom" id="ocrBottom">
               <div class="ocr-mode-row">
-                <button class="ai-bar" id="ocrModeBar" aria-haspopup="dialog">
-                  <span class="ai-logo custom" id="ocrModeLogo">P</span>
+                <button class="ai-bar" id="ocrBookBar" aria-haspopup="dialog" aria-label="切换词库">
+                  <span class="ai-logo book" id="ocrBookLogo">词</span>
                   <span class="ai-bar-main">
-                    <b>识别引擎</b>
-                    <small id="ocrModeLabel">本地 PP-OCRv6_tiny · 离线</small>
+                    <b id="ocrBookTitle">当前词库</b>
+                    <small id="ocrBookLabel">加载中…</small>
                   </span>
                   <span class="ai-bar-action">切换</span>
                   <svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"></path></svg>
                 </button>
               </div>
-              <label class="check ocr-filter"><input type="checkbox" id="filterStopwords">过滤虚词</label>
+              <div class="ocr-filter-row">
+                <label class="check ocr-filter"><input type="checkbox" id="filterStopwords">过滤虚词</label>
+                <button type="button" class="ocr-engine-link" id="ocrEngineLink">识别引擎</button>
+              </div>
               <button id="startOcr" class="btn primary block">开始识别</button>
               <div id="ocrStatus" class="hint"></div>
             </div>

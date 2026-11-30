@@ -5,7 +5,7 @@
  */
 "use strict";
 
-const APP_VERSION = "2.2.1";
+const APP_VERSION = "2.2.2";
 /* Build variant, set by variant.js (scripts/build_apk.sh swaps it when
    packaging the teacher edition). */
 const PRODUCT_VARIANT = String(window.ENGHELPER_VARIANT || "student").toLowerCase();
@@ -181,6 +181,10 @@ const state = {
 const translateCandidates = [];
 const ocrCandidates = [];
 const ocrImages = [];
+/* Bumped on every add / remove / re-crop so the recognition summary can tell
+   whether it still describes the current set of images. */
+let ocrImagesRev = 0;
+const ocrResultStats = { rev: -1, images: 0, words: 0 };
 let currentTab = "lookup";
 let previousTab = "lookup";
 let saveTimer = null;
@@ -968,6 +972,7 @@ function renderHeader() {
   logo.classList.toggle("is-admin", logged && !!account.isAdmin);
   if (logged) logo.innerHTML = avatarInner(account);
   else logo.textContent = "E";
+  renderOcrBookBar();
 }
 
 /* --------------------------------------------------------- cloud dictionary */
@@ -2384,7 +2389,9 @@ async function processCropQueue() {
           base64,
         });
       }
+      ocrImagesRev += 1;
       renderThumbs();
+      refreshOcrStats();
     }
   } finally {
     cropBusy = false;
@@ -2635,6 +2642,33 @@ function renderThumbs() {
   if (add) add.addEventListener("click", () => $("#imagePicker").click());
 }
 
+/* The summary under the images describes one recognition run, so it is only
+   shown while neither the images nor the current wordbook have changed. */
+function refreshOcrStats() {
+  const count = $("#ocrCount");
+  const newCount = ocrCandidates.filter((row) => row.status === "new").length;
+  if (count) count.textContent = ocrCandidates.length ? `${newCount} 个待加入` : "";
+  const status = $("#ocrStatus");
+  if (!status) return;
+  if (!ocrImages.length) {
+    status.textContent = "";
+    return;
+  }
+  if (ocrResultStats.rev === ocrImagesRev) {
+    status.textContent = `识别 ${ocrResultStats.images} 张图片，得到 ${ocrResultStats.words} 个单词，` +
+      `${newCount} 个可加入词库`;
+    return;
+  }
+  status.textContent = ocrResultStats.rev >= 0 ? "图片已变更，重新识别后更新统计" : "";
+}
+
+function rememberOcrStats(images, words) {
+  ocrResultStats.rev = ocrImagesRev;
+  ocrResultStats.images = images;
+  ocrResultStats.words = words;
+  refreshOcrStats();
+}
+
 async function takePhoto() {
   try {
     const base64 = await capturePhoto();
@@ -2865,20 +2899,82 @@ function useLocalOcr() {
 }
 
 function renderOcrEngineLabel() {
-  const label = $("#ocrModeLabel");
-  const logo = $("#ocrModeLogo");
-  const action = $("#ocrModeAction");
+  const link = $("#ocrEngineLink");
+  if (!link) return;
   if (useLocalOcr()) {
-    if (label) label.textContent = "本地 PP-OCRv6_tiny · 离线";
-    if (logo) logo.textContent = "P";
-    if (action) action.textContent = "设置";
+    link.textContent = "识别引擎 · 本地";
+    link.title = "本地 PP-OCRv6_tiny · 离线识别（点按去设置里更换）";
     return;
   }
-  if (label) {
-    label.textContent = baiduReady() ? "百度云端 OCR · 已配置" : "百度云端 OCR · 未配置 Key";
+  link.textContent = baiduReady() ? "识别引擎 · 百度" : "识别引擎 · 未配置";
+  link.title = baiduReady()
+    ? "百度云端 OCR · 已配置（点按去设置里更换）"
+    : "百度云端 OCR 还没有填写 Key（点按去设置）";
+}
+
+/* The recognition page shows which wordbook the words will be added to; the
+   engine switch moved into the settings sheet. */
+function renderOcrBookBar() {
+  const title = $("#ocrBookTitle");
+  if (!title) return;
+  const book = currentBook();
+  if (!book) {
+    title.textContent = "还没有词库";
+    const label = $("#ocrBookLabel");
+    if (label) label.textContent = "去「词库」页新建一个";
+    return;
   }
-  if (logo) logo.textContent = "B";
-  if (action) action.textContent = "设置";
+  title.textContent = book.name;
+  const label = $("#ocrBookLabel");
+  if (label) label.textContent = `${book.entries.length} 词 · 识别结果加入这里`;
+}
+
+function openOcrBookSheet() {
+  if (!state.books.length) return toast("还没有词库");
+  const current = currentBook();
+  $("#sheetContent").innerHTML = `
+    <h2>切换词库</h2>
+    <p class="hint" style="margin-top:8px">识别出的单词会加入这里选中的词库</p>
+    <div class="book-pick-list">
+      ${state.books.map((book) => {
+        const active = Boolean(current) && book.name === current.name;
+        return `<button type="button" class="book-pick${active ? " is-current" : ""}"
+            data-pick-book="${escAttr(bookKey(book))}">
+          <span class="book-pick-main">
+            <b>${esc(book.name)}</b>
+            <small>${book.entries.length} 词</small>
+          </span>
+          ${active ? `<svg viewBox="0 0 24 24" width="18" height="18" fill="none"
+            stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m5 12 5 5 9-10"></path></svg>` : ""}
+        </button>`;
+      }).join("")}
+    </div>`;
+  openSheet();
+}
+
+function switchOcrBook(key) {
+  const book = findBook(key);
+  if (!book) return;
+  const changed = state.current !== book.name;
+  state.current = book.name;
+  persist();
+  renderHeader();
+  renderShelf();
+  closeSheet();
+  if (!changed) return;
+  // "new / 已在词库" depends on the wordbook, so re-check the rows against it.
+  if (ocrCandidates.length) {
+    ocrCandidates.forEach((row) => {
+      if (row.status === "missing") return;
+      const inBook = bookHasWord(book, row.word);
+      row.status = inBook ? "known" : "new";
+      row.checked = !inBook;
+    });
+    renderCandidates("ocr");
+    refreshOcrStats();
+  }
+  toast(`已切换到「${book.name}」`);
 }
 
 function setLocalOcr(enabled, save) {
@@ -3120,9 +3216,7 @@ async function recognizeImages() {
     ocrCandidates.length = 0;
     ocrCandidates.push(...rows);
     renderCandidates("ocr");
-    const newCount = rows.filter((row) => row.status === "new").length;
-    status.textContent = `识别 ${ocrImages.length} 张图片，得到 ${unique.length} 个单词，${newCount} 个可加入词库`;
-    $("#ocrCount").textContent = `${newCount} 个待加入`;
+    rememberOcrStats(ocrImages.length, unique.length);
     showOcrResult();
   } catch (error) {
     if (requestId !== ocrUi.requestId) return;
@@ -3555,6 +3649,7 @@ function addSelectedCandidates(kind) {
     }
   });
   renderCandidates(kind);
+  if (kind === "ocr") refreshOcrStats();
   toast(`已加入 ${result.added.length} 个单词` +
     (result.skipped.length ? `，${result.skipped.length} 个已存在` : ""));
 }
@@ -8506,8 +8601,9 @@ function bindStaticUI() {
   $("#takePhoto").addEventListener("click", takePhoto);
   $("#clearImages").addEventListener("click", () => {
     ocrImages.length = 0;
+    ocrImagesRev += 1;
     renderThumbs();
-    $("#ocrStatus").textContent = "";
+    refreshOcrStats();
   });
   $("#startOcr").addEventListener("click", recognizeImages);
   $("#selectAllOcr").addEventListener("click", () => {
@@ -8628,7 +8724,8 @@ function bindStaticUI() {
   $("#ocrLocalToggle").addEventListener("change", () => {
     setLocalOcr($("#ocrLocalToggle").checked, true);
   });
-  $("#ocrModeBar").addEventListener("click", () => {
+  $("#ocrBookBar").addEventListener("click", openOcrBookSheet);
+  $("#ocrEngineLink").addEventListener("click", () => {
     switchTab("settings");
     openSettingsPage("ocr");
   });
@@ -8660,6 +8757,11 @@ function bindStaticUI() {
     });
   });
   document.addEventListener("click", async (event) => {
+    const pickBook = event.target.closest("[data-pick-book]");
+    if (pickBook) {
+      switchOcrBook(pickBook.dataset.pickBook);
+      return;
+    }
     const addWord = event.target.closest("[data-add-word]");
     if (addWord) {
       const entry = await findEntryByWord(addWord.dataset.addWord);
@@ -8718,8 +8820,12 @@ function bindStaticUI() {
     const removeImage = event.target.closest("[data-remove-image]");
     if (removeImage) {
       const index = ocrImages.findIndex((image) => image.id === removeImage.dataset.removeImage);
-      if (index >= 0) ocrImages.splice(index, 1);
+      if (index >= 0) {
+        ocrImages.splice(index, 1);
+        ocrImagesRev += 1;
+      }
       renderThumbs();
+      refreshOcrStats();
       return;
     }
     const toggleMaster = event.target.closest("[data-toggle-master]");
@@ -8889,9 +8995,7 @@ if (location.protocol.startsWith("http")) {
     ocrCandidates.length = 0;
     ocrCandidates.push(...rows);
     renderCandidates("ocr");
-    const count = images || ocrImages.length || 2;
-    $("#ocrStatus").textContent = `识别 ${count} 张图片，得到 ${words.length} 个单词，${rows.filter((row) => row.status === "new").length} 个可加入词库`;
-    $("#ocrCount").textContent = `${rows.filter((row) => row.status === "new").length} 个待加入`;
+    rememberOcrStats(images || ocrImages.length || 2, words.length);
     showOcrResult();
   };
   window.__enghelper.previewOcrLoading = () => {

@@ -515,6 +515,61 @@ select:focus,
   margin-top: 8px;
 }
 
+/* Wordbook picker on the recognition page */
+.book-pick-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 12px;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+
+.book-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  font-family: inherit;
+  text-align: left;
+}
+
+.book-pick.is-current {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.book-pick-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.book-pick-main b {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.book-pick-main small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.book-pick svg {
+  flex: none;
+  color: var(--accent);
+}
+
 .provider-option {
   display: flex;
   align-items: center;
@@ -1959,8 +2014,47 @@ select:focus,
   width: 100%;
 }
 
+.ocr-mode-row .ai-logo.book {
+  background: #0f766e;
+}
+
+.ocr-mode-row .ai-bar-main b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ocr-filter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 2px 8px;
+}
+
 .ocr-filter {
-  margin: 0 0 8px;
+  margin: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* The OCR engine switch lives in Settings now; this is the text link back
+   to it, sitting at the far right of the filter row. */
+.ocr-engine-link {
+  flex: none;
+  border: none;
+  background: none;
+  padding: 2px 0;
+  margin: 0;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.ocr-engine-link:active {
+  opacity: 0.6;
 }
 
 #startOcr {
