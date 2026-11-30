@@ -862,6 +862,7 @@ function switchTab(name) {
   $$(".tab").forEach((tab) => tab.classList.toggle("active", tab.id === "tab-" + name));
   $$(".nav-btn").forEach((btn) => btn.classList.toggle("active", btn.dataset.tab === name));
   $("#main").scrollTop = 0;
+  if (name === "ocr") renderOcrBookBar();
   if (name === "library") {
     setLibraryView(libraryView);
     renderShelf();
@@ -954,6 +955,9 @@ function renderHeader() {
   $("#bookHint").textContent = book
     ? `当前词库：${book.name} · ${book.entries.length} 词`
     : "还没有单词库";
+  // Keep the recognition page's wordbook bar in sync here: the brand block
+  // below returns early when the account/avatar did not change.
+  renderOcrBookBar();
 
   const logo = $("#brandAvatar");
   const name = $("#brandName");
@@ -972,7 +976,6 @@ function renderHeader() {
   logo.classList.toggle("is-admin", logged && !!account.isAdmin);
   if (logged) logo.innerHTML = avatarInner(account);
   else logo.textContent = "E";
-  renderOcrBookBar();
 }
 
 /* --------------------------------------------------------- cloud dictionary */

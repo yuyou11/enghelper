@@ -2,7 +2,7 @@
 
 - 对比版本：2.2.1（versionCode 60）→ **2.2.2（versionCode 61）**
 - 发布包：`dist/EngHelper-2.2.2.apk`（约 37 MB，Android 10+，`com.enghelper.app`）
-- 包校验：`sha256 1028736cebe6544f18bf00ec71b4a9551d0eb83004f6737b7636710bb10618a2`
+- 包校验：`sha256 26230323bcbb95636135c01d6caf4d71581af3f5cc3eed3e4b0ab503e21624fe`
 - 日期：2026-11-30
 
 一句话：**识别页的「识别引擎」切换条换成了「当前词库」切换条，识别引擎收进设置；删图后统计不再停留在旧数字。**

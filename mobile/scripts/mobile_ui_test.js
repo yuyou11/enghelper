@@ -8,6 +8,13 @@
  *
  *   cd .cache/pptr && npm install puppeteer@23
  *
+ * On this machine the pinned Chrome for Testing 131 never finishes an HTTP
+ * request in the new headless mode (the network service stalls after the TCP
+ * connect), so pass --headless=old.  KDE's OSCrypt backend also talks to
+ * KWallet, and a hung kwalletd6 stalls startup for ~45 s, so force the basic
+ * password store.  Both flags are set below; set PUPPETEER_EXECUTABLE_PATH to
+ * override the browser.
+ *
  * Not needed to build the APK.
  */
 const path = require("path");
@@ -22,6 +29,16 @@ const PUPPETEER_DIR = path.join(ROOT, ".cache", "pptr");
 process.env.PUPPETEER_CACHE_DIR = path.join(PUPPETEER_DIR, ".puppeteer");
 
 const puppeteer = require(path.join(PUPPETEER_DIR, "node_modules", "puppeteer"));
+
+// The download in puppeteer's own cache never finished on this machine, so the
+// browser usually lives in .cache/pptr/chrome-linux64; let puppeteer resolve
+// its pinned build only when that copy is missing.
+const LOCAL_CHROME = path.join(PUPPETEER_DIR, "chrome-linux64", "chrome");
+const CHROME_EXECUTABLE = process.env.PUPPETEER_EXECUTABLE_PATH ||
+  (fs.existsSync(LOCAL_CHROME) ? LOCAL_CHROME : undefined);
+// ENGHELPER_HEADLESS=new restores the new headless mode (Chrome 132+ dropped
+// --headless=old); the default here is the old mode that still works locally.
+const OLD_HEADLESS = (process.env.ENGHELPER_HEADLESS || "old") !== "new";
 
 const SENTENCE = "It is never too late to abandon a habit that no longer serves you.";
 const DEMO_MARKDOWN = [
@@ -88,8 +105,15 @@ async function waitForServer(url, timeoutMs) {
     if (!ready) throw new Error("本地静态服务器启动失败");
 
     const browser = await puppeteer.launch({
-      headless: "new",
-      args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
+      headless: OLD_HEADLESS ? false : "new",  // old headless: new stalls on requests here
+      executablePath: CHROME_EXECUTABLE,
+      args: [
+        ...(OLD_HEADLESS ? ["--headless=old"] : []),
+        "--no-sandbox",
+        "--disable-dev-shm-usage",
+        "--disable-gpu",
+        "--password-store=basic",  // skip KWallet: a hung kwalletd6 blocks startup
+      ],
       env: { ...process.env, HOME: path.join(PUPPETEER_DIR, ".home") },
     });
     const page = await browser.newPage();
@@ -516,7 +540,7 @@ async function waitForServer(url, timeoutMs) {
       };
     });
     check("ocr local switch controls the engine",
-      toggledOff.localEnabled === false && toggledOff.label.includes("百度") &&
+      toggledOff.localEnabled === false && toggledOff.label.includes("未配置") &&
         toggledOn.localEnabled === true && toggledOn.label.includes("本地") &&
         settingsOcr.hasSwitch && !settingsOcr.hasOptionalLabel,
       { toggledOff, toggledOn, settingsOcr });

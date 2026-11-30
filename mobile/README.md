@@ -410,6 +410,12 @@ node mobile/scripts/mobile_admin_test.js  # 临时启动同步服务端 + 管理
 cd .cache/pptr && npm install puppeteer@23   # 仅第一次
 ```
 
+> 这台机器上 Chrome for Testing 131 的 `--headless=new` 发不出 HTTP 请求，
+> 且 KDE 的 KWallet 不响应时启动要卡 25–50 秒，所以脚本默认用
+> `--headless=old` + `--password-store=basic`，并优先使用
+> `.cache/pptr/chrome-linux64/chrome`（可用 `PUPPETEER_EXECUTABLE_PATH` 覆盖）。
+> 想切回新 headless：`ENGHELPER_HEADLESS=new node mobile/scripts/mobile_ui_test.js`。
+
 > 无头浏览器用 `bridge-mock.js` 模拟原生桥接，真实 APK 里由 `WebBridge.java` 提供。
 
 ## 结构
