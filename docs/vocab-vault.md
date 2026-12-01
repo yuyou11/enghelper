@@ -50,8 +50,8 @@ python3 scripts/build_mobile_dict.py
 python3 scripts/dict_delta.py diff \
     --old data/ecdict.backup-20261123-104929.db --new data/ecdict.db \
     --out data/vault/ecdict-delta.tsv
-scp data/vault/ecdict-delta.tsv scripts/dict_delta.py root@101.201.154.91:/root/
-ssh root@101.201.154.91 '
+scp data/vault/ecdict-delta.tsv scripts/dict_delta.py root@stushark.cn:/root/
+ssh root@stushark.cn '
   cp -a /var/lib/enghelper/ecdict.db /root/ecdict.backup-$(date +%Y%m%d-%H%M).db &&
   systemctl stop enghelper-sync &&
   python3 /root/dict_delta.py apply --db /var/lib/enghelper/ecdict.db --delta /root/ecdict-delta.tsv &&

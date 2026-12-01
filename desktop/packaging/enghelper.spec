@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           enghelper
-Version:        1.0.8
+Version:        1.0.10
 Release:        1%{?dist}
 Summary:        Offline-first English study helper with AI translation and handwriting OCR
 License:        MIT
@@ -91,6 +91,11 @@ install -m 0644 data/ocr/ppocr/det.onnx data/ocr/ppocr/rec.onnx \
 %{_datadir}/enghelper/ocr/ppocr
 
 %changelog
+* Tue Dec 01 2026 EngHelper <enghelper@example.invalid> - 1.0.10-1
+- Sync endpoint moved to https://api.stushark.cn; the apex now serves the website
+- Public TLS for stushark.cn/www via Let's Encrypt (TLS-ALPN), private CA for the API
+- nginx terminates TLS on 443 and proxies the API to 127.0.0.1:8787
+- Legacy clients keep working by IP against the old certificate
 * Sat Nov 28 2026 EngHelper <enghelper@example.invalid> - 1.0.8-1
 - New application icon: a rectangular book with a capital E, drawn with an
   extruded page block (front board + straight side faces + page edges)

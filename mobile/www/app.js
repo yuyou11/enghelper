@@ -100,7 +100,7 @@ const AI_DEFAULTS = {
   },
 };
 
-const CLOUD_SERVER = "https://101.201.154.91";
+const CLOUD_SERVER = "https://api.stushark.cn";
 let cloudServer = CLOUD_SERVER;
 
 const DEFAULT_SYNC = {
@@ -6504,7 +6504,7 @@ function setSyncStatus(message) {
 function renderSyncPage() {
   if (!$("#syncStatus")) return;
   const sync = state.sync;
-  $("#syncServerLabel").textContent = "101.201.154.91（内置）";
+  $("#syncServerLabel").textContent = "api.stushark.cn（内置）";
   $("#syncAccountLabel").textContent = state.account ? state.account.username : "未登录";
   $("#syncLastLabel").textContent = sync.lastSync || "从未同步";
   $("#syncEnabled").checked = !!sync.enabled;

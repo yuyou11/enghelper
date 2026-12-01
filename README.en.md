@@ -57,7 +57,7 @@ uv pip install --python .venv/bin/python \
 Or install the DEB (recommended for regular users):
 
 ```bash
-sudo apt install ./dist/enghelper_1.0.1_all.deb
+sudo apt install ./dist/enghelper_1.0.10_all.deb
 enghelper
 ```
 
@@ -208,7 +208,7 @@ and sync changes apply immediately.
 ### Cloud account and avatar
 
 The **Account** page in Settings talks directly to the built-in cloud server
-`https://101.201.154.91`:
+`https://api.stushark.cn`; the website is `https://stushark.cn` (port 80 is blocked pending ICP filing, so use HTTPS):
 
 - **Register** requires username + password + invite code (supplied by the author and checked
   by the server; administrator accounts use a separate invite code).
@@ -231,8 +231,8 @@ The account is already a cloud account; the wordbook sync switch is **off by def
 2. Open **Settings → Data sync** and check **Enable internet data sync**.
 3. The first run performs a full merge; afterwards only changed entries are uploaded.
 
-The server is fixed at `https://101.201.154.91` (built-in self-signed CA, pinned by the clients);
-no domain or server address needs to be entered.
+The server is fixed at `https://api.stushark.cn` (built-in self-signed CA, pinned by the clients);
+no server address needs to be entered.
 
 Behaviour and limits:
 
@@ -309,14 +309,14 @@ desktop/                    desktop app (PyQt6)
 ├── native/                 KWindowShadow C++ shim (CMake, builds libenghelperkwin.so)
 ├── packaging/              RPM spec, DEB launcher, desktop entry, man page, changelog
 ├── scripts/                desktop builds and screenshots (build_rpm / build_deb / build_native / ui_snapshot)
-├── tests/                  178 unit/UI/two-device-sync/local-OCR tests
+├── tests/                  179 unit/UI/two-device-sync/local-OCR tests
 └── enghelper/              Python package
     ├── config.py           settings I/O (JSON, mode 0600, default merging)
     ├── dictdb.py           ECDICT lookup/search, word and stopword filtering
     ├── wordbook.py         wordbook JSON storage, import/export, stats
     ├── account.py          local cache of the cloud account
     ├── cloud.py            fixed server URL and bundled CA certificate
-    ├── cloud_ca.crt        self-signed CA (pinned by clients)
+    ├── cloud_ca.crt        current private CA (pinned by clients)
     ├── wordlist.py         word-list generation and Word / Excel / TXT export
     ├── sync.py             sync client, state file, incremental diff
     ├── sync_engine.py      debounced upload, periodic pull, remote merge (Qt)
@@ -332,21 +332,25 @@ mobile/                     Android app (WebView + native bridge)
 └── README.md
 server/                     sync server
 ├── enghelper_sync.py       sync server (Python stdlib + SQLite, single file)
-├── enghelper-sync.service  systemd unit
-└── README.md               deployment, nginx, backup and bandwidth notes
+├── enghelper-sync.service  systemd unit (127.0.0.1:8787)
+├── nginx/enghelper.conf   443 routing: website / API / legacy IP certificate
+├── scripts/                public certificate renewal script
+├── systemd/                renewal timer
+└── README.md              deployment, nginx, certificates, backup and bandwidth notes
 windows/                    Windows build (reuses desktop/enghelper; see windows/README.md)
 ├── main.py                 entry point: platform setup, then the shared main window
 ├── platform_win.py         data dirs / DPI / taskbar identity / frame policy
 ├── setup.ps1               one-shot environment (venv + deps + dictionary restore)
 ├── packaging/              PyInstaller spec, Inno Setup, icon generation
 └── scripts/                exe build and headless smoke test
+site/                       static website (deployed to /var/www/stushark.cn)
 data/                       ECDICT / OCR / wordbook data (see DATA.md)
 docs/                       screenshots, manuals, phone audit
 scripts/                    shared data pipeline (ECDICT build, CET / wordbook merges, dict admin)
-dist/                       release artifacts for both ends (RPM / APK / Windows exe, git-ignored)
+dist/                       release artifacts for both ends (RPM / DEB / APK / Windows exe, git-ignored)
 README.md / README.en.md    overview
 DATA.md                     dataset notes
-AGENTS.md                   development conventions (build the RPM by default)
+AGENTS.md                   development conventions (RPM or DEB, by distro)
 ```
 
 ## Tests and screenshots
@@ -362,8 +366,8 @@ needs numpy + onnxruntime from `.venv`.
 
 ## Mobile (Android APK)
 
-- Package: `dist/EngHelper-2.2.2.apk` (about 37 MB, Android 10+), signed with the project's
-  self-signed key. The teacher edition, `dist/EngHelper-Teacher-2.2.2.apk`, drops check-in and
+- Package: `dist/EngHelper-2.2.4.apk` (about 37 MB, Android 10+), signed with the project's
+  self-signed key. The teacher edition, `dist/EngHelper-Teacher-2.2.4.apk`, drops check-in and
   uses its own package id, so both can be installed side by side. Most of the size is the bundled
   PP-OCRv6_tiny models (6 MB) and ONNX Runtime (arm64-v8a / x86_64).
 - UI: a native WebView hosting a single-page UI with four tabs (Lookup / AI Translate / OCR /
@@ -446,8 +450,8 @@ needs numpy + onnxruntime from `.venv`.
   screenshots are in `docs/mobile-screenshots/`.
 
 ```bash
-bash mobile/scripts/build_apk.sh                  # writes dist/EngHelper-2.2.2.apk
-VARIANT=teacher bash mobile/scripts/build_apk.sh  # teacher edition: EngHelper-Teacher-2.2.2.apk
+bash mobile/scripts/build_apk.sh                  # writes dist/EngHelper-2.2.4.apk
+VARIANT=teacher bash mobile/scripts/build_apk.sh  # teacher edition: EngHelper-Teacher-2.2.4.apk
 ```
 
 Building and installing the desktop DEB:

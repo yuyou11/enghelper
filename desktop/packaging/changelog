@@ -1,3 +1,12 @@
+enghelper (1.0.10) unstable; urgency=medium
+
+  * 同步服务迁到 https://api.stushark.cn；https://stushark.cn 改为官网，
+    使用 Let's Encrypt 公信证书，API 使用内置的自签名 CA。
+  * 服务端改为 nginx 在 443 按 SNI 分流，同步进程监听 127.0.0.1:8787。
+  * 旧版客户端继续用 IP + 旧证书，不受影响。
+
+ -- EngHelper <enghelper@example.com>  Tue, 01 Dec 2026 09:20:00 +0800
+
 enghelper (1.0.8) unstable; urgency=medium
 
   * 应用图标改为新版：矩形书本 + 大写 E，书页厚度用等轴挤出绘制（前板、

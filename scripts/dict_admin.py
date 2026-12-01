@@ -45,7 +45,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_URL = "https://101.201.154.91"
+DEFAULT_URL = "https://api.stushark.cn"
 DEFAULT_CA = ROOT / "desktop" / "enghelper" / "cloud_ca.crt"
 CHUNK = 500
 

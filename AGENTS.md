@@ -8,17 +8,22 @@
 - `server/` 同步服务端
 - `data/`、`docs/`、`scripts/` 共享数据、文档与数据管线
 
-## 默认构建 RPM
+## 默认构建桌面安装包（按发行版）
 
-桌面端（`desktop/`）改动完成后，**默认构建 RPM**：
+桌面端（`desktop/`）改动完成后，先统一升版本号：`desktop/enghelper/__init__.py`、
+`desktop/packaging/enghelper.spec`（`Version` 与 `%changelog`）、
+`desktop/packaging/changelog`、`desktop/packaging/enghelper.1`。
 
-1. 升版本号：`desktop/enghelper/__init__.py`、
-   `desktop/packaging/enghelper.spec`（`Version` 与 `%changelog`）、
-   `desktop/packaging/changelog`、`desktop/packaging/enghelper.1`。
-2. 运行 `bash desktop/scripts/build_rpm.sh`，产物在
-   `dist/enghelper-<version>-1.fc45.x86_64.rpm`。
-3. 报告产物路径、大小和 sha256；安装命令为
-   `sudo dnf upgrade ./dist/enghelper-<version>-1.fc45.x86_64.rpm`。
+然后按当前 Linux 发行版出包，不要强行跨格式打包：
+
+- **Fedora / RHEL**：运行 `bash desktop/scripts/build_rpm.sh`，产物在
+  `dist/enghelper-<version>-1.fc45.x86_64.rpm`；安装命令为
+  `sudo dnf upgrade ./dist/enghelper-<version>-1.fc45.x86_64.rpm`。
+- **Debian / Ubuntu**：运行 `bash desktop/scripts/build_deb.sh`，产物在
+  `dist/enghelper_<version>_all.deb`；安装命令为
+  `sudo apt install ./dist/enghelper_<version>_all.deb`。
+- 构建机没装对应工具时（例如 Ubuntu 没有 `rpmbuild`），按当前系统能出的格式出包，
+  不要为了跨格式临时改系统。
 
 手机端改动用 `bash mobile/scripts/build_apk.sh` 出 APK。
 
@@ -45,7 +50,8 @@ python3 scripts/install_ecdict_db.py --check  # 只校验
 ## 构建临时目录
 
 `desktop/scripts/build_rpm.sh` 把 rpmbuild 的临时目录放在
-`desktop/build/rpm/tmp`，沙箱内也能直接构建。
+`desktop/build/rpm/tmp`，`desktop/scripts/build_deb.sh` 把暂存树放在
+`desktop/build/deb`；两者都不写用户目录，沙箱内也能直接构建。
 
 ## 密钥与密码
 

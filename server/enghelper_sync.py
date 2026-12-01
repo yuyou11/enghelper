@@ -1980,6 +1980,13 @@ def load_admin_token(token_file: Path | str | None) -> str:
     return os.environ.get("ENGHELPER_DICT_ADMIN_TOKEN", "").strip()
 
 
+def _tls_context(cert: Path | str, key: Path | str) -> ssl.SSLContext:
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(str(cert), str(key))
+    return context
+
+
 def make_server(
     host: str,
     port: int,
@@ -1987,6 +1994,9 @@ def make_server(
     *,
     tls_cert: Path | str | None = None,
     tls_key: Path | str | None = None,
+    tls_alt_cert: Path | str | None = None,
+    tls_alt_key: Path | str | None = None,
+    tls_alt_names: str = "",
     dict_db: Path | str | None = None,
     dict_overlay: Path | str | None = None,
     dict_admin_token_file: Path | str | None = None,
@@ -2008,9 +2018,20 @@ def make_server(
     httpd.daemon_threads = True
     httpd.app = app  # type: ignore[attr-defined]
     if tls_cert and tls_key:
-        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        context.minimum_version = ssl.TLSVersion.TLSv1_2
-        context.load_cert_chain(str(tls_cert), str(tls_key))
+        context = _tls_context(tls_cert, tls_key)
+        alt_names = {n.strip().lower() for n in str(tls_alt_names).split(",") if n.strip()}
+        if tls_alt_cert and tls_alt_key and alt_names:
+            # Keep the old certificate as the default (legacy clients connect to
+            # the bare IP and send no SNI); switch to the domain certificate
+            # only when the client names one of the configured hosts.
+            alt_context = _tls_context(tls_alt_cert, tls_alt_key)
+
+            def _pick_cert(sslobj, server_name, _context):
+                if server_name and server_name.lower() in alt_names:
+                    sslobj.context = alt_context
+                return None
+
+            context.sni_callback = _pick_cert
         httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
     return httpd
 
@@ -2029,6 +2050,17 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--tls-cert", default=os.environ.get("ENGHELPER_TLS_CERT", ""))
     parser.add_argument("--tls-key", default=os.environ.get("ENGHELPER_TLS_KEY", ""))
+    parser.add_argument(
+        "--tls-alt-cert",
+        default=os.environ.get("ENGHELPER_TLS_ALT_CERT", ""),
+        help="按 SNI 切换的第二张证书（域名连接使用）",
+    )
+    parser.add_argument("--tls-alt-key", default=os.environ.get("ENGHELPER_TLS_ALT_KEY", ""))
+    parser.add_argument(
+        "--tls-alt-name",
+        default=os.environ.get("ENGHELPER_TLS_ALT_NAME", ""),
+        help="使用第二张证书的 SNI 主机名，逗号分隔",
+    )
     parser.add_argument(
         "--dict-db",
         default=os.environ.get("ENGHELPER_DICT_DB", ""),
@@ -2054,6 +2086,9 @@ def main(argv: list[str] | None = None) -> int:
         args.db,
         tls_cert=args.tls_cert or None,
         tls_key=args.tls_key or None,
+        tls_alt_cert=args.tls_alt_cert or None,
+        tls_alt_key=args.tls_alt_key or None,
+        tls_alt_names=args.tls_alt_name,
         dict_db=args.dict_db or None,
         dict_overlay=args.dict_overlay or None,
         dict_admin_token_file=args.dict_admin_token_file or None,

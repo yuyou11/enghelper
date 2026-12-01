@@ -1,8 +1,7 @@
 """Hard-wired cloud endpoint and TLS pinning for account + sync.
 
-The deployment has no domain name; clients connect to the Aliyun public IP
-with a private CA bundled in the application.  There is deliberately no UI to
-change this address.
+Clients connect to the fixed domain name with a private CA bundled in the
+application.  There is deliberately no UI to change this address.
 """
 
 from __future__ import annotations
@@ -11,7 +10,7 @@ from pathlib import Path
 
 from .sync import SyncClient
 
-CLOUD_SERVER = "https://101.201.154.91"
+CLOUD_SERVER = "https://api.stushark.cn"
 CLOUD_CA_PATH = Path(__file__).with_name("cloud_ca.crt")
 
 

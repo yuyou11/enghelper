@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EngHelper · 英语辅学</title>
+<style>
+  :root { color-scheme: light dark; --fg: #1b2333; --muted: #5d6b85; --accent: #2f6fed; --bg: #f5f7fb; --card: #ffffff; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #eef2ff; --muted: #a6b1c8; --accent: #7aa2ff; --bg: #0f1523; --card: #171f31; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 32px;
+         background: radial-gradient(1200px 600px at 20% 0%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 60%), var(--bg);
+         color: var(--fg); font: 16px/1.7 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", sans-serif; }
+  main { width: min(560px, 100%); background: var(--card); border: 1px solid color-mix(in srgb, var(--fg) 12%, transparent);
+         border-radius: 24px; padding: 48px 40px; box-shadow: 0 24px 60px rgba(20, 32, 64, .12); }
+  .mark { width: 64px; height: 64px; border-radius: 18px; display: grid; place-items: center; font-size: 34px; font-weight: 700;
+          color: #fff; background: linear-gradient(145deg, var(--accent), #8b5cf6); margin-bottom: 24px; }
+  h1 { margin: 0 0 8px; font-size: 34px; letter-spacing: -.02em; }
+  .lead { margin: 0 0 18px; color: var(--muted); font-size: 18px; }
+  p { margin: 0 0 18px; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+  .chip { padding: 8px 14px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 12%, transparent);
+          color: var(--accent); font-size: 14px; font-weight: 600; }
+  footer { margin-top: 32px; padding-top: 18px; border-top: 1px solid color-mix(in srgb, var(--fg) 10%, transparent);
+           color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="mark">E</div>
+  <h1>EngHelper</h1>
+  <p class="lead">英语辅学 · 网站建设中</p>
+  <p>离线词典、AI 翻译、手写识别和个人词库。手机与电脑双端，账号和词库可选同步。</p>
+  <div class="chips">
+    <span class="chip">手机版 · 即将上线</span>
+    <span class="chip">电脑版 · 即将上线</span>
+  </div>
+  <footer>stushark.cn · 同步服务正常运行</footer>
+</main>
+</body>
+</html>

@@ -3,8 +3,8 @@
 把桌面版「查词 / AI 翻译 / 识别 / 词库」搬到手机上：默认用内置 **PP-OCRv6_tiny** 离线识别，
 也可以切到百度云端 OCR；AI 走 DeepSeek / OpenCode Go，词库 JSON 与桌面版互通。
 
-安装包：`dist/EngHelper-2.2.2.apk`（约 37 MB，最低 Android 10 / API 29；含 PP-OCRv6_tiny 模型与 ONNX Runtime）。
-教师版：`dist/EngHelper-Teacher-2.2.2.apk`（同样功能，去掉打卡），两个包的包名不同，可以同时安装。
+安装包：`dist/EngHelper-2.2.4.apk`（约 37 MB，最低 Android 10 / API 29；含 PP-OCRv6_tiny 模型与 ONNX Runtime）。
+教师版：`dist/EngHelper-Teacher-2.2.4.apk`（同样功能，去掉打卡），两个包的包名不同，可以同时安装。
 
 <p>
   <img src="../docs/mobile-screenshots/00-lookup-idle.png" width="240" alt="查词：居中待输入">
@@ -35,7 +35,7 @@
 
 ## 安装
 
-1. 把 `dist/EngHelper-2.2.2.apk`（教师版用 `dist/EngHelper-Teacher-2.2.2.apk`）传到手机（QQ / 数据线 / `adb install -r` 均可）。
+1. 把 `dist/EngHelper-2.2.4.apk`（教师版用 `dist/EngHelper-Teacher-2.2.4.apk`）传到手机（QQ / 数据线 / `adb install -r` 均可）。
 2. 点击安装，按提示允许「安装未知来源应用」。
 3. 首次打开即可查词；识别默认用内置的 PP-OCRv6_tiny，完全离线、不需要 Key。
    想用百度云端识别时，到「设置 → 识别 OCR」关闭「本地 OCR」开关，并填写百度 Key；
@@ -210,7 +210,7 @@
 
 ```bash
 VARIANT=teacher bash mobile/scripts/build_apk.sh
-# 输出 dist/EngHelper-Teacher-2.2.2.apk
+# 输出 dist/EngHelper-Teacher-2.2.4.apk
 ```
 
 新建词库时支持**批量建库**：在名称输入框下面可以**多选** **四级 / 六级 / 中考 / 高考**
@@ -301,7 +301,7 @@ zk/gk 标签。
 设置页按 **账户 / 互联网数据同步 / AI 翻译 / 识别 OCR / 通用 / 关于** 分成 6 类，
 管理员账号额外多一项 **管理员**；点进去只显示该类设置，返回键回到分类列表。
 
-「账户」直接连接内置云服务器 `https://101.201.154.91`：
+「账户」直接连接内置云服务器 `https://api.stushark.cn`：
 
 - 账户信息下面就是**本月打卡点状图**：蓝色已打卡、红色未打卡、今天更大（未打卡为黑色），
   2026-11-23 之前和今天之后为灰色；左右切换月份，当前月不能向后切（教师版没有这块内容）；
@@ -322,7 +322,7 @@ zk/gk 标签。
 
 「设置 → 互联网数据同步」默认关闭；账号已在「账户」页云端登录。
 
-- 不需要填写服务器地址；地址固定为 `https://101.201.154.91`，CA 证书已打包；
+- 不需要填写服务器地址；地址固定为 `https://api.stushark.cn`，CA 证书已打包；
 - 勾选「启用互联网数据同步」后，会先和云端做一次全量合并；
 - 之后每次改动词库（加词、掌握、备注、删词、改名、删库）都会防抖 0.9 秒后
   只上传变化的条目；删除用墓碑记录，另一端能同步删除；
@@ -369,7 +369,7 @@ bash mobile/scripts/make_keystore.sh
 
 # 3. 打包（普通版）
 bash mobile/scripts/build_apk.sh
-# 版本号：VERSION_NAME=2.2.2 VERSION_CODE=61 bash mobile/scripts/build_apk.sh
+# 版本号：VERSION_NAME=2.2.4 VERSION_CODE=63 bash mobile/scripts/build_apk.sh
 # 教师版（无打卡，独立包名）：
 # VARIANT=teacher bash mobile/scripts/build_apk.sh
 

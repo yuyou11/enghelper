@@ -10,7 +10,7 @@ from enghelper.cloud import CLOUD_CA_PATH, CLOUD_SERVER, cloud_client
 
 class CloudEndpointTests(unittest.TestCase):
     def test_address_is_hard_coded(self):
-        self.assertEqual(CLOUD_SERVER, "https://101.201.154.91")
+        self.assertEqual(CLOUD_SERVER, "https://api.stushark.cn")
 
     def test_bundled_ca_is_a_certificate(self):
         self.assertTrue(CLOUD_CA_PATH.exists())

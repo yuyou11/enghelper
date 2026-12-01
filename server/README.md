@@ -1,8 +1,16 @@
 # EngHelper 同步服务端
 
 单文件、纯 Python 标准库的同步服务：SQLite 存数据，`ThreadingHTTPServer` 处理请求。
-当前正式部署在 **`https://101.201.154.91`（443 端口，IP 直连，无域名）**，客户端把这个
-地址和自签名 CA 证书写死在程序里，界面不提供修改入口。
+当前部署是一台 nginx 边缘 + 本地同步进程：
+
+| 入口 | 证书 | 去处 |
+| --- | --- | --- |
+| `https://api.stushark.cn` | 内置私有 CA（`EngHelper Sync CA 2026`） | 同步 API |
+| `https://101.201.154.91`（无 SNI，旧客户端） | 旧私有 CA（`EngHelper Sync CA`） | 同步 API |
+| `https://stushark.cn` / `https://www.stushark.cn` | Let's Encrypt 公信证书 | 静态官网 |
+
+同步进程只监听 `127.0.0.1:8787`，443 由 nginx 终结 TLS 并按 SNI/域名分流。
+客户端把 API 域名和私有 CA 写死在程序里，界面不提供修改入口；旧版客户端继续走 IP。
 
 ## 同步内容
 
@@ -19,27 +27,39 @@
 ## 当前服务器上的文件
 
 ```
-/opt/enghelper/enghelper_sync.py        服务端主程序
-/opt/enghelper/tls/server.crt           服务器证书（SAN IP:101.201.154.91）
-/opt/enghelper/tls/server.key           服务器私钥（0600）
+/opt/enghelper/enghelper_sync.py          服务端主程序（监听 127.0.0.1:8787）
+/opt/enghelper/tls/server.crt             旧证书（无 SNI / 裸 IP，SAN IP:101.201.154.91）
+/opt/enghelper/tls/server.key             旧私钥（0600，保留给旧客户端）
+/opt/enghelper/tls/api.stushark.cn.crt    API 证书（SAN DNS:api.stushark.cn）
+/opt/enghelper/tls/api.stushark.cn.key    API 私钥（0600 root）
+/opt/enghelper/tls/ca-2026.crt            当前私有 CA（两端内置）
+/opt/enghelper/tls/ca-2026.key            当前 CA 私钥（0600 root，只用于签发）
+/etc/nginx/sites-available/enghelper.conf 443 分流配置
+/etc/lego/certificates/stushark.cn.crt    官网公信证书（Let's Encrypt）
+/etc/lego/certificates/stushark.cn.key    官网私钥（0600 root）
+/opt/enghelper/renew_public_cert.sh       公信证书续期脚本
+/etc/systemd/system/enghelper-cert-renew.{service,timer}
+/var/www/stushark.cn/index.html           官网占位页
 /etc/systemd/system/enghelper-sync.service
-/etc/enghelper/dict-admin.token         云端词典管理员令牌（0640 root:enghelper）
-/var/lib/enghelper/sync.db              账号 / 词库同步数据
-/var/lib/enghelper/ecdict.db            完整 ECDICT（771,045 条，约 118 MB，只读）
-/var/lib/enghelper/dict-overlay.db      云端词典覆盖层 / 删除墓碑（可写）
+/etc/enghelper/dict-admin.token           云端词典管理员令牌（0640 root:enghelper）
+/var/lib/enghelper/sync.db                账号 / 词库同步数据
+/var/lib/enghelper/ecdict.db              完整 ECDICT（771,045 条，约 118 MB，只读）
+/var/lib/enghelper/dict-overlay.db        云端词典覆盖层 / 删除墓碑（可写）
 ```
 
 ## 部署 / 重启
 
-服务器是 Debian 13 + Python 3.13，不需要 pip 安装任何依赖。
+服务器是 Debian 13 + Python 3.13，同步进程不需要 pip 依赖；边缘需要 nginx、lego、openssl。
 
 ```bash
-sudo systemctl status enghelper-sync
+sudo systemctl status enghelper-sync nginx
 sudo systemctl restart enghelper-sync
+sudo systemctl reload nginx
 sudo journalctl -u enghelper-sync -n 50 --no-pager
+sudo journalctl -u nginx -n 50 --no-pager
 ```
 
-systemd 单元：
+同步服务的 systemd 单元（不再自己终结 TLS）：
 
 ```ini
 [Unit]
@@ -51,15 +71,11 @@ User=enghelper
 Group=enghelper
 WorkingDirectory=/opt/enghelper
 ExecStart=/usr/bin/python3 /opt/enghelper/enghelper_sync.py \
-    --host 0.0.0.0 --port 443 \
+    --host 127.0.0.1 --port 8787 \
     --db /var/lib/enghelper/sync.db \
     --dict-db /var/lib/enghelper/ecdict.db \
     --dict-overlay /var/lib/enghelper/dict-overlay.db \
-    --dict-admin-token-file /etc/enghelper/dict-admin.token \
-    --tls-cert /opt/enghelper/tls/server.crt \
-    --tls-key /opt/enghelper/tls/server.key
-AmbientCapabilities=CAP_NET_BIND_SERVICE
-CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+    --dict-admin-token-file /etc/enghelper/dict-admin.token
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
@@ -72,26 +88,71 @@ RestartSec=3
 WantedBy=multi-user.target
 ```
 
-安全组必须放行 **TCP 443**（当前已放行）；服务只使用 443，不需要 nginx。
+nginx 配置在 `server/nginx/enghelper.conf`，部署到
+`/etc/nginx/sites-available/enghelper.conf` 并软链到 `sites-enabled`。它只监听 443：
+
+```nginx
+# 无 SNI / 裸 IP：旧证书，旧客户端继续可用
+server { listen 443 ssl default_server; ssl_certificate .../server.crt; ... }
+
+# API：私有 CA 证书
+server { listen 443 ssl; server_name api.stushark.cn; ssl_certificate .../api.stushark.cn.crt; ... }
+
+# 官网：Let's Encrypt 公信证书
+server { listen 443 ssl; server_name stushark.cn www.stushark.cn; root /var/www/stushark.cn; ... }
+```
+
+安全组只放行 **TCP 443**；80 端口在未备案时会被云厂商拦截，所以 nginx 不监听 80，
+官网只提供 HTTPS。
 
 ## HTTPS / 证书
 
-没有域名，因此使用自签名 CA + IP SAN 证书：
+旧 CA（`CN=EngHelper Sync CA`）的私钥已遗失，不能再用它续签；现在的证书分三套：
 
-- CA 证书：`enghelper/cloud_ca.crt`（桌面端）与
-  `mobile/android/res/raw/enghelper_ca.crt`（Android network security config 信任）。
-- 服务器证书 SAN：`IP Address:101.201.154.91`，有效期到 2036 年。
-- 桌面端用 `requests(verify=cloud_ca.crt)`；Android 用
-  `res/xml/network_security_config.xml` 信任内置 CA。
+- **旧 IP 证书**：`tls/server.crt`，`CN=101.201.154.91`，SAN `IP:101.201.154.91`。
+  无 SNI 的连接（旧客户端直接连 IP）使用它，旧 CA 校验通过。
+- **API 证书**：`tls/api.stushark.cn.crt`，SAN `DNS:api.stushark.cn`，由新 CA
+  `CN=EngHelper Sync CA 2026` 签发；新版客户端内置这张 CA。
+- **官网证书**：`/etc/lego/certificates/stushark.cn.crt`，SAN 包含
+  `stushark.cn` 和 `www.stushark.cn`，由 Let's Encrypt 签发，浏览器直接信任。
 
-如果服务器 IP 或证书变化，必须同时更新两端的内置地址/CA 并重新打包，否则客户端会拒绝连接。
+公信证书用 **lego + TLS-ALPN-01** 签发（80 被拦截，HTTP-01 不可用）：
+
+```bash
+lego --accept-tos --email admin@stushark.cn \
+  --domains stushark.cn --domains www.stushark.cn \
+  --tls --path /etc/lego run
+```
+
+续期由 `enghelper-cert-renew.timer` 每天检查；证书剩余不足 30 天时，
+`/opt/enghelper/renew_public_cert.sh` 会短暂停 nginx + 同步进程，释放 443 完成
+TLS-ALPN 验证后再启动。`/etc/lego`（账号密钥 + 证书）需要单独备份。
+
+**新 CA 私钥在 `/opt/enghelper/tls/ca-2026.key`（0600 root）**，只用于签发 API 证书，
+不要提交到仓库或打进安装包，遗失后同样无法续签，请单独备份。
 
 自测：
 
 ```bash
-curl --cacert enghelper/cloud_ca.crt https://101.201.154.91/health
+# 官网：系统 CA 直接信任
+curl -sS https://stushark.cn/ | grep -o '<title>[^<]*</title>'
+
+# API：新 CA + api 域名
+curl --cacert desktop/enghelper/cloud_ca.crt https://api.stushark.cn/health
 # {"ok":true,"service":"enghelper-sync","dict":{"version":0,"base_available":true,...}}
+
+# 旧客户端：旧 CA + IP
+git show <引入新 CA 之前的提交>:desktop/enghelper/cloud_ca.crt > /tmp/old-ca.crt
+curl --cacert /tmp/old-ca.crt https://101.201.154.91/health
+
+# SNI 选择
+openssl s_client -connect stushark.cn:443 -servername stushark.cn </dev/null 2>/dev/null \
+  | openssl x509 -noout -subject -issuer
+openssl s_client -connect 101.201.154.91:443 -servername api.stushark.cn </dev/null 2>/dev/null \
+  | openssl x509 -noout -subject -issuer
 ```
+
+
 
 ## 接口
 
@@ -229,7 +290,7 @@ python3 scripts/dict_admin.py dump --out dict-changes.json
 管理员令牌可通过 `--token`、`ENGHELPER_DICT_TOKEN` 或 `--token-file` 传入。服务器上的令牌：
 
 ```bash
-ssh root@101.201.154.91 'cat /etc/enghelper/dict-admin.token'
+ssh root@stushark.cn 'cat /etc/enghelper/dict-admin.token'
 ```
 
 客户端（手机 / 桌面）只读，不需要这个令牌。
@@ -239,8 +300,8 @@ ssh root@101.201.154.91 'cat /etc/enghelper/dict-admin.token'
 重新上传完整库时用原子替换，避免读请求看到半个文件：
 
 ```bash
-gzip -1 -c data/ecdict.db | ssh root@101.201.154.91 'cat > /tmp/ecdict.db.gz'
-ssh root@101.201.154.91 '
+gzip -1 -c data/ecdict.db | ssh root@stushark.cn 'cat > /tmp/ecdict.db.gz'
+ssh root@stushark.cn '
   gunzip -c /tmp/ecdict.db.gz > /var/lib/enghelper/ecdict.db.new
   chown enghelper:enghelper /var/lib/enghelper/ecdict.db.new
   chmod 0440 /var/lib/enghelper/ecdict.db.new

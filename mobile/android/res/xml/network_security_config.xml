@@ -7,7 +7,7 @@
         </trust-anchors>
     </base-config>
     <domain-config cleartextTrafficPermitted="false">
-        <domain includeSubdomains="false">101.201.154.91</domain>
+        <domain includeSubdomains="false">api.stushark.cn</domain>
         <trust-anchors>
             <certificates src="system" />
             <certificates src="@raw/enghelper_ca" />

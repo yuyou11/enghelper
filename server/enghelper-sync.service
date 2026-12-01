@@ -9,15 +9,11 @@ WorkingDirectory=/opt/enghelper
 # Administrator invite hash is normally supplied by a systemd drop-in:
 # Environment="ENGHELPER_ADMIN_INVITE_HASH=<sha256>"
 ExecStart=/usr/bin/python3 /opt/enghelper/enghelper_sync.py \
-    --host 0.0.0.0 --port 443 \
+    --host 127.0.0.1 --port 8787 \
     --db /var/lib/enghelper/sync.db \
     --dict-db /var/lib/enghelper/ecdict.db \
     --dict-overlay /var/lib/enghelper/dict-overlay.db \
-    --dict-admin-token-file /etc/enghelper/dict-admin.token \
-    --tls-cert /opt/enghelper/tls/server.crt \
-    --tls-key /opt/enghelper/tls/server.key
-AmbientCapabilities=CAP_NET_BIND_SERVICE
-CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+    --dict-admin-token-file /etc/enghelper/dict-admin.token
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict

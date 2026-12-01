@@ -49,7 +49,7 @@ uv pip install --python .venv/bin/python \
 或者安装 DEB（推荐给普通用户）：
 
 ```bash
-sudo apt install ./dist/enghelper_1.0.8_all.deb
+sudo apt install ./dist/enghelper_1.0.10_all.deb
 enghelper
 ```
 
@@ -187,7 +187,7 @@ DEB 安装后的位置：
 
 ### 云端账户与头像
 
-设置里的「账户」页直接连接内置云服务器 `https://101.201.154.91`：
+设置里的「账户」页直接连接内置云服务器 `https://api.stushark.cn`；官网是 `https://stushark.cn`（80 端口被云厂商备案拦截，请用 HTTPS）：
 
 - **注册**需要 账号 + 密码 + 口令（口令由作者提供，服务端校验；管理员口令另发）。
 - **登录 / 退出**都走云端；退出后本地只保留用户名/头像缓存，不影响查词、翻译、识别和词库。
@@ -224,8 +224,8 @@ DEB 安装后的位置：
 2. 打开「设置 → 数据同步」，勾选「启用互联网数据同步」。
 3. 第一次会做一次全量合并，之后每次改动词库只上传变化的条目。
 
-服务器固定为 `https://101.201.154.91`（内置自签名 CA 证书，客户端已固定信任），
-不需要填写域名或服务器地址。
+服务器固定为 `https://api.stushark.cn`（内置自签名 CA 证书，客户端已固定信任），
+不需要填写服务器地址。
 
 行为与边界：
 
@@ -290,14 +290,14 @@ desktop/                    电脑端（PyQt6）
 │   └── kwinshadowbridge.{h,cpp}
 ├── packaging/              RPM spec、DEB 启动器、desktop、man page、changelog
 ├── scripts/                桌面端构建与截图（build_rpm / build_deb / build_native / ui_snapshot）
-├── tests/                  178 个单元/界面/双端同步/本地 OCR 测试
+├── tests/                  179 个单元/界面/双端同步/本地 OCR 测试
 └── enghelper/              Python 包
     ├── config.py           配置读写（JSON、0600 权限、默认值合并）
     ├── dictdb.py           ECDICT 查询、搜索、取词/虚词过滤
     ├── wordbook.py         单词库 JSON 存储、导入导出、统计
     ├── account.py          云端账户的本地缓存（用户名/头像/时间）
     ├── cloud.py            固定服务器地址与内置 CA 证书
-    ├── cloud_ca.crt        自签名 CA（客户端固定信任）
+    ├── cloud_ca.crt        当前私有 CA（客户端固定信任）
     ├── wordlist.py         词表生成与 Word / Excel / TXT 导出
     ├── sync.py             同步客户端、状态文件、增量 diff
     ├── sync_engine.py      防抖上传、定时拉取、远端合并（Qt）
@@ -313,21 +313,25 @@ mobile/                     手机端（Android WebView + 原生桥）
 └── README.md
 server/                     服务端
 ├── enghelper_sync.py      同步服务端（Python 标准库 + SQLite，单文件）
-├── enghelper-sync.service systemd 单元
-└── README.md              部署、nginx、备份与带宽说明
+├── enghelper-sync.service systemd 单元（127.0.0.1:8787）
+├── nginx/enghelper.conf   443 分流：官网 / API / 旧 IP 证书
+├── scripts/               公信证书续期脚本
+├── systemd/               证书续期 timer
+└── README.md              部署、nginx、证书、备份与带宽说明
 windows/                    Windows 端（复用 desktop/enghelper，见 windows/README.md）
 ├── main.py                 入口：平台初始化后启动同一套主窗口
 ├── platform_win.py         数据目录 / DPI / 任务栏身份 / 边框策略
 ├── setup.ps1               一键环境（venv + 依赖 + 恢复词典）
 ├── packaging/              PyInstaller spec、Inno Setup、图标生成
 └── scripts/                exe 构建与离屏冒烟测试
+site/                       官网静态页（部署到 /var/www/stushark.cn）
 data/                       ECDICT / OCR / 词书数据（见 DATA.md）
 docs/                       截图、使用说明书、手机端审计
 scripts/                    共享数据管线（ECIDT 构建、CET / 词书合并、云端字典管理）
-dist/                       两端安装包产物（RPM / APK / Windows exe，git 忽略）
+dist/                       两端安装包产物（RPM / DEB / APK / Windows exe，git 忽略）
 README.md / README.en.md    总览
 DATA.md                     数据集说明
-AGENTS.md                   开发约定（默认构建 RPM）
+AGENTS.md                   开发约定（按发行版出 RPM / DEB）
 ```
 
 ## 测试与截图
@@ -342,8 +346,8 @@ OCR 截图使用本地 PP-OCRv6 模型（不联网）；跑测试需要 `.venv` 
 
 ## 手机版（Android APK）
 
-- 安装包：`dist/EngHelper-2.2.2.apk`（约 37 MB，Android 10+），已用自签名密钥签名；
-  教师版 `dist/EngHelper-Teacher-2.2.2.apk` 去掉打卡功能，独立包名，可与普通版同时安装。
+- 安装包：`dist/EngHelper-2.2.4.apk`（约 37 MB，Android 10+），已用自签名密钥签名；
+  教师版 `dist/EngHelper-Teacher-2.2.4.apk` 去掉打卡功能，独立包名，可与普通版同时安装。
   体积主要来自内置的 PP-OCRv6_tiny 模型（6 MB）与 ONNX Runtime（arm64-v8a / x86_64）。
 - 界面：原生 WebView 承载单页 UI，底部四个标签（查词 / AI 翻译 / 识别 / 词库）＋ 设置。
 - 查词页两种状态：还没输入时搜索框和三个匹配按钮浮在屏幕中央、不显示卡片轮廓；查询后模式按钮收起、搜索框滑到顶部，下方淡入结果卡片；再点顶部搜索框可滑回中央。
@@ -403,15 +407,15 @@ OCR 截图使用本地 PP-OCRv6 模型（不联网）；跑测试需要 `.venv` 
   截图在 `docs/mobile-screenshots/`。
 
 ```bash
-bash mobile/scripts/build_apk.sh                   # 输出 dist/EngHelper-2.2.2.apk
-VARIANT=teacher bash mobile/scripts/build_apk.sh   # 教师版 dist/EngHelper-Teacher-2.2.2.apk
+bash mobile/scripts/build_apk.sh                   # 输出 dist/EngHelper-2.2.4.apk
+VARIANT=teacher bash mobile/scripts/build_apk.sh   # 教师版 dist/EngHelper-Teacher-2.2.4.apk
 ```
 
 桌面 DEB 的构建与安装：
 
 ```bash
 bash desktop/scripts/build_deb.sh
-sudo apt install ./dist/enghelper_1.0.8_all.deb
+sudo apt install ./dist/enghelper_1.0.10_all.deb
 ```
 
 打包脚本会把词典放到 `/usr/share/enghelper/ecdict.db`，把 `main.py` 与 `enghelper/`
