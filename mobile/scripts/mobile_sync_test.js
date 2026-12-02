@@ -225,6 +225,19 @@ async function waitForUrl(url, timeoutMs, init) {
 
     const status = await page.evaluate(() => document.querySelector("#syncStatus").textContent);
     console.log("sync status:", status);
+
+    // The engine must go idle after a cycle.  Its own persist() used to call
+    // scheduleSyncUpload(), which set syncAgain and re-ran the cycle forever
+    // (the status line flickered every ~1.5 s and lastSync kept moving).
+    await sleep(2500);
+    const idleBefore = await page.evaluate(() => document.querySelector("#syncStatus").textContent);
+    await sleep(4000);
+    const idleAfter = await page.evaluate(() => document.querySelector("#syncStatus").textContent);
+    if (idleAfter !== idleBefore) {
+      throw new Error(`同步状态仍在自触发：${idleBefore} -> ${idleAfter}`);
+    }
+    console.log("sync idle: true");
+
     if (errors.length) throw new Error("页面错误：" + errors.join(" | "));
     console.log("mobile sync test OK");
   } finally {

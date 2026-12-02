@@ -101,7 +101,12 @@ const AI_DEFAULTS = {
 };
 
 const CLOUD_SERVER = "https://api.stushark.cn";
+/* Legacy, SNI-free endpoint.  Some mainland networks reset TLS 1.2 handshakes
+   whose SNI is the (still unfiled) api.stushark.cn domain while TLS 1.3 and the
+   bare IP pass; see the 2.2.5 release notes.  Both hosts share one database. */
+const LEGACY_CLOUD_SERVER = "https://101.201.154.91";
 let cloudServer = CLOUD_SERVER;
+let cloudFallback = "";
 
 const DEFAULT_SYNC = {
   server: CLOUD_SERVER,
@@ -824,8 +829,11 @@ function handleSaveFailure(error) {
   toast("保存失败：请检查手机存储空间，稍后会自动重试", 4000);
 }
 
-function persist() {
-  scheduleSyncUpload();
+/* ``skipSyncUpload`` is for writes made by the sync engine itself: the pull
+   just applied the server state and the push just uploaded it, so scheduling
+   another upload here would make every cycle re-trigger the next one. */
+function persist(skipSyncUpload = false) {
+  if (!skipSyncUpload) scheduleSyncUpload();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
     try {
@@ -2726,7 +2734,44 @@ async function translateFromCamera() {
 let httpSeq = 0;
 const httpPending = new Map();
 
+function primaryCloudBase() {
+  return String(cloudServer || "").replace(/\/+$/, "");
+}
+
+/* Only the packaged Android build falls back; the desktop browser preview must
+   never reach out to the production IP on its own. */
+function legacyCloudUrl(url) {
+  if (typeof location !== "undefined" && location.protocol !== "file:") return "";
+  const base = primaryCloudBase();
+  const text = String(url || "");
+  if (!base || base === LEGACY_CLOUD_SERVER || !text.startsWith(base)) return "";
+  return LEGACY_CLOUD_SERVER + text.slice(base.length);
+}
+
+function isNetworkFailure(error) {
+  const text = String((error && error.message) || error || "");
+  return /SocketException|Connection reset|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENETUNREACH|Network is unreachable|No route to host|SSL|handshake|超时|网络/i.test(text);
+}
+
+/* Retry once against the legacy IP when the primary host dies at the network
+   layer (the sync/check-in data is identical on both hosts), then keep using
+   the working host for the rest of the session. */
 function httpRequest(method, url, headers, body, timeoutMs) {
+  const base = primaryCloudBase();
+  let target = String(url || "");
+  if (cloudFallback && base && target.startsWith(base)) {
+    target = cloudFallback + target.slice(base.length);
+  }
+  return httpRequestOnce(method, target, headers, body, timeoutMs).catch((error) => {
+    const alt = cloudFallback ? "" : legacyCloudUrl(url);
+    if (!alt || !isNetworkFailure(error)) throw error;
+    cloudFallback = LEGACY_CLOUD_SERVER;
+    console.warn("primary sync host unreachable; retrying on " + LEGACY_CLOUD_SERVER, error.message || error);
+    return httpRequestOnce(method, alt, headers, body, timeoutMs);
+  });
+}
+
+function httpRequestOnce(method, url, headers, body, timeoutMs) {
   return new Promise((resolve, reject) => {
     if (!url) {
       reject(new Error("请求地址为空"));
@@ -6323,7 +6368,7 @@ function applySyncChanges(changes, cursor) {
   if (!state.books.some((book) => book.name === state.current)) state.current = state.books[0].name;
   state.sync.cursor = Math.max(Number(state.sync.cursor) || 0, Number(cursor) || 0);
   state.sync.lastSync = now();
-  persist();
+  persist(true);
   if (touched || structural) {
     renderHeader();
     renderBookSelect();
@@ -6391,7 +6436,7 @@ async function syncPushNow() {
   }
   state.sync.snapshot = changes.snapshot;
   state.sync.lastSync = now();
-  persist();
+  persist(true);
   updateSyncSummary();
   setSyncStatus(`已上传 ${changes.count} 项改动`);
   // An empty accepted count with rows sent means the server dropped them
@@ -6504,7 +6549,9 @@ function setSyncStatus(message) {
 function renderSyncPage() {
   if (!$("#syncStatus")) return;
   const sync = state.sync;
-  $("#syncServerLabel").textContent = "api.stushark.cn（内置）";
+  $("#syncServerLabel").textContent = cloudFallback
+    ? "101.201.154.91（备用）"
+    : "api.stushark.cn（内置）";
   $("#syncAccountLabel").textContent = state.account ? state.account.username : "未登录";
   $("#syncLastLabel").textContent = sync.lastSync || "从未同步";
   $("#syncEnabled").checked = !!sync.enabled;

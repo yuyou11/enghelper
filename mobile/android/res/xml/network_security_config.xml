@@ -13,4 +13,13 @@
             <certificates src="@raw/enghelper_ca" />
         </trust-anchors>
     </domain-config>
+    <!-- Legacy IP endpoint: no SNI, so networks that reset the unfiled domain's
+         TLS 1.2 handshakes still let the app sync. Signed by the old CA. -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">101.201.154.91</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/enghelper_ca_legacy" />
+        </trust-anchors>
+    </domain-config>
 </network-security-config>
