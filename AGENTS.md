@@ -10,9 +10,10 @@
 
 ## 默认构建桌面安装包（按发行版）
 
-桌面端（`desktop/`）改动完成后，先统一升版本号：`desktop/enghelper/__init__.py`、
-`desktop/packaging/enghelper.spec`（`Version` 与 `%changelog`）、
-`desktop/packaging/changelog`、`desktop/packaging/enghelper.1`。
+桌面端（`desktop/`）改动完成后，用 `python3 scripts/release.py bump desktop patch -m "一句话说明"`
+升版本：它会更新根目录 `version.json`（唯一版本源）并同步 `desktop/enghelper/__init__.py`、
+RPM spec（`Version` 与 `%changelog`）、`desktop/packaging/changelog`、`enghelper.1`
+和 Windows 的 `MyAppVersion`。
 
 然后按当前 Linux 发行版出包，不要强行跨格式打包：
 
@@ -25,7 +26,9 @@
 - 构建机没装对应工具时（例如 Ubuntu 没有 `rpmbuild`），按当前系统能出的格式出包，
   不要为了跨格式临时改系统。
 
-手机端改动用 `bash mobile/scripts/build_apk.sh` 出 APK。
+手机端日常改动先用 `bash mobile/scripts/build_apk.sh --dev` 出测试包自测（版本名带
+`-dev.<时间戳>`，不升版本）；发版时 `python3 scripts/release.py bump mobile patch`
+再 `python3 scripts/release.py build mobile`。完整流程见 `docs/versioning.md`。
 
 Windows 端改动后用 `powershell -ExecutionPolicy Bypass -File windows\scripts\build_exe.ps1` 出
 `dist\windows\EngHelper\EngHelper.exe`；首次准备环境见 `windows/README.md`（或 `windows\setup.ps1 -Dev`）。
@@ -46,6 +49,13 @@ python3 scripts/install_ecdict_db.py --check  # 只校验
 
 `QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s desktop/tests`
 （需要 `data/ecdict.db`）。
+
+手机端：
+
+```bash
+node mobile/scripts/mobile_sync_test.js
+node mobile/scripts/mobile_checkin_test.js
+```
 
 ## 构建临时目录
 

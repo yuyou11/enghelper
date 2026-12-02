@@ -12,9 +12,39 @@ ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 # (CI images often ship a newer point release than the project's default).
 PLATFORM="${ANDROID_PLATFORM:-$(ls -d "$ANDROID_HOME"/platforms/android-* 2>/dev/null | sort -V | tail -1)/android.jar}"
 BT="${ANDROID_BUILD_TOOLS:-$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | sort -V | tail -1)}"
-VERSION_NAME="${VERSION_NAME:-2.2.4}"
-VERSION_CODE="${VERSION_CODE:-63}"
+# 版本号唯一来源：仓库根目录的 version.json（见 docs/versioning.md）。
+VERSION_FILE="$ROOT/version.json"
+[[ -f "$VERSION_FILE" ]] || { echo "缺少 $VERSION_FILE（版本号唯一来源）" >&2; exit 1; }
+version_field() {
+    python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]][sys.argv[3]])' \
+        "$VERSION_FILE" "$1" "$2"
+}
+VERSION_NAME="${VERSION_NAME:-$(version_field mobile name)}"
+VERSION_CODE="${VERSION_CODE:-$(version_field mobile code)}"
 VARIANT="${VARIANT:-student}"
+DEV=0
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --dev) DEV=1; shift ;;
+        --variant) VARIANT="${2:?--variant 需要参数}"; shift 2 ;;
+        --name) VERSION_NAME="${2:?--name 需要参数}"; shift 2 ;;
+        --code) VERSION_CODE="${2:?--code 需要参数}"; shift 2 ;;
+        -h|--help)
+            cat <<'USAGE'
+用法: bash mobile/scripts/build_apk.sh [--dev] [--variant student|teacher]
+                                       [--name X.Y.Z] [--code N]
+
+版本号默认读取仓库根目录 version.json 的 mobile.name / mobile.code。
+  --dev      版本名追加 -dev.<时间戳>，只给自己手机测试，不发布。
+环境变量 VERSION_NAME / VERSION_CODE / VARIANT / ABIS 仍然可用。
+USAGE
+            exit 0 ;;
+        *) echo "未知参数：$1" >&2; exit 2 ;;
+    esac
+done
+if [[ "$DEV" == "1" ]]; then
+    VERSION_NAME="${VERSION_NAME}-dev.$(date +%Y%m%d%H%M)"
+fi
 ORT_VERSION="${ORT_VERSION:-1.32.0}"
 ABIS="${ABIS:-arm64-v8a x86_64}"
 BUILD="$ROOT/mobile/build"
@@ -145,3 +175,4 @@ PASSWORD="$(cat "$PASSWORD_FILE")"
 "$BT/apksigner" verify --print-certs "$DIST/$APK_NAME.apk" >/dev/null
 "$BT/aapt2" dump badging "$DIST/$APK_NAME.apk" | head -3
 ls -lh "$DIST/$APK_NAME.apk"
+echo "==> 完成：dist/$APK_NAME.apk（versionName $VERSION_NAME，versionCode $VERSION_CODE）"

@@ -3,11 +3,11 @@
 ;   powershell -ExecutionPolicy Bypass -File windows\scripts\build_exe.ps1 -Installer
 ;
 ; Produces dist\EngHelper-Setup-<version>.exe from dist\windows\EngHelper\.
-; Keep MyAppVersion in sync with desktop\enghelper\__init__.py (1.0.7 today).
+; Keep MyAppVersion in sync with desktop\enghelper\__init__.py (1.0.10 today).
 ; Per-user install: no admin prompt, data stays in %APPDATA%\EngHelper.
 
 #define MyAppName "EngHelper"
-#define MyAppVersion "1.0.7"
+#define MyAppVersion "1.0.10"
 #define MyAppPublisher "Shark"
 #define MyAppExeName "EngHelper.exe"
 #define BuildDir "..\..\dist\windows\EngHelper"
