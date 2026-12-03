@@ -137,6 +137,7 @@ CREATE TABLE IF NOT EXISTS checkins (
     word_count INTEGER NOT NULL DEFAULT 0,
     book TEXT NOT NULL DEFAULT '',
     at TEXT NOT NULL DEFAULT '',
+    perfect INTEGER NOT NULL DEFAULT 0,
     updated_at TEXT NOT NULL,
     PRIMARY KEY (user_id, day)
 );
@@ -1038,6 +1039,15 @@ class Database:
                 conn.execute(
                     "ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0"
                 )
+            # Days that ended with every word remembered are flagged so the
+            # desktop calendar can paint them green too.
+            columns = {
+                str(row["name"]) for row in conn.execute("PRAGMA table_info(checkins)")
+            }
+            if "perfect" not in columns:
+                conn.execute(
+                    "ALTER TABLE checkins ADD COLUMN perfect INTEGER NOT NULL DEFAULT 0"
+                )
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(str(self.path), timeout=15)
@@ -1251,7 +1261,7 @@ class Database:
     def checkins(self, user_id: int) -> dict[str, Any]:
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT day, word_count, book, at FROM checkins"
+                "SELECT day, word_count, book, at, perfect FROM checkins"
                 " WHERE user_id = ? ORDER BY day",
                 (user_id,),
             ).fetchall()
@@ -1261,6 +1271,7 @@ class Database:
                     "count": int(row["word_count"]),
                     "book": row["book"],
                     "at": row["at"],
+                    "perfect": bool(row["perfect"]),
                 }
                 for row in rows
             }
@@ -1273,7 +1284,7 @@ class Database:
             raise ApiError(400, "bad_payload", "days 必须是对象")
         if len(days) > MAX_CHECKIN_DAYS:
             raise ApiError(413, "too_many_rows", "打卡记录过多，请分批上传")
-        cleaned: list[tuple[str, int, str, str]] = []
+        cleaned: list[tuple[str, int, str, str, int]] = []
         for key, value in days.items():
             day = _clean_text(key, 10)
             if not CHECKIN_DAY_RE.match(day):
@@ -1291,22 +1302,28 @@ class Database:
             count = max(0, min(MAX_CHECKIN_COUNT, count))
             at = _clean_text(value.get("at"), 32)
             book = _clean_text(value.get("book"), 120)
-            cleaned.append((day, count, book, at))
+            perfect = 1 if value.get("perfect") is True else 0
+            cleaned.append((day, count, book, at, perfect))
         if not cleaned:
             return self.checkins(user_id)
         stamp = now_iso()
         with self._connect() as conn:
             conn.executemany(
-                "INSERT INTO checkins(user_id, day, word_count, book, at, updated_at)"
-                " VALUES(?, ?, ?, ?, ?, ?)"
+                "INSERT INTO checkins(user_id, day, word_count, book, at, perfect, updated_at)"
+                " VALUES(?, ?, ?, ?, ?, ?, ?)"
                 " ON CONFLICT(user_id, day) DO UPDATE SET"
                 "   book = CASE WHEN excluded.word_count >= checkins.word_count"
                 "               THEN excluded.book ELSE checkins.book END,"
                 "   at = CASE WHEN excluded.at > checkins.at"
                 "             THEN excluded.at ELSE checkins.at END,"
                 "   word_count = MAX(checkins.word_count, excluded.word_count),"
+                "   perfect = CASE WHEN excluded.at >= checkins.at"
+                "                 THEN excluded.perfect ELSE checkins.perfect END,"
                 "   updated_at = excluded.updated_at",
-                [(user_id, day, count, book, at, stamp) for day, count, book, at in cleaned],
+                [
+                    (user_id, day, count, book, at, perfect, stamp)
+                    for day, count, book, at, perfect in cleaned
+                ],
             )
         return self.checkins(user_id)
 

@@ -90,6 +90,23 @@ async function answerCorrect(page) {
     await page.goto(`http://127.0.0.1:${PORT}/index.html`, { waitUntil: "networkidle0" });
     await page.waitForFunction(() => document.querySelector("#bookHint").textContent !== "加载中…", { timeout: 15000 });
 
+    const dayBoundary = await page.evaluate(() => {
+      const key = window.__enghelper.dateKey;
+      return [
+        key(new Date(2026, 11, 2, 0, 30)),
+        key(new Date(2026, 11, 2, 3, 59, 59)),
+        key(new Date(2026, 11, 2, 4, 0)),
+        key(new Date(2026, 11, 2, 20, 0)),
+        key(new Date(2026, 11, 1, 2, 0)),
+      ];
+    });
+    check(
+      "check-in day rolls over at 04:00",
+      JSON.stringify(dayBoundary) ===
+        JSON.stringify(["2026-12-01", "2026-12-01", "2026-12-02", "2026-12-02", "2026-11-30"]),
+      dayBoundary
+    );
+
     await page.evaluate(async (words) => {
       const api = window.__enghelper;
       const book = api.state.books[0];
@@ -242,11 +259,31 @@ async function answerCorrect(page) {
       return true;
     });
     await page.waitForFunction(() => Boolean(document.querySelector("#checkinCardSlot .checkin-grid")), { timeout: 5000 });
+
+    // The seeded dots live in November 2026, but the calendar opens on the
+    // current check-in month, so walk it back first (the test used to assume
+    // "now" was still November).
+    const goToMonth = async (year, month) => {
+      for (let step = 0; step < 24; step += 1) {
+        const current = await page.evaluate(() => window.__enghelper.checkinMonth());
+        if (!current) return false;
+        if (current.year === year && current.month === month) return true;
+        const forward = current.year * 12 + current.month < year * 12 + month;
+        await page.evaluate((selector) => {
+          const button = document.querySelector(selector);
+          if (button && !button.disabled) button.click();
+        }, forward ? "#checkinNext" : "#checkinPrev");
+        await sleep(560);
+      }
+      return false;
+    };
+    check("calendar reaches the seeded month", await goToMonth(2026, 10));
+
     const dots = await page.evaluate(() => {
       const read = (key) => {
         const cell = document.querySelector(`[data-checkin-day="${key}"]`);
         const any = Array.from(document.querySelectorAll(".checkin-cell")).find(
-          (node) => node.title.includes("11月" ) && node.textContent.trim().startsWith(key.endsWith("20") ? "20" : "21"));
+          (node) => node.title.includes("11月") && node.textContent.trim().startsWith(key.endsWith("20") ? "20" : "21"));
         return {
           tracked: Boolean(cell),
           perfect: any ? any.classList.contains("is-perfect") : null,
@@ -255,12 +292,10 @@ async function answerCorrect(page) {
       return {
         legacy: read("2026-11-20"),
         tracked: read("2026-11-21"),
-        today: Array.from(document.querySelectorAll(".checkin-cell.is-today"))[0]?.className || "",
       };
     });
     check("legacy dot without missed-word data is inert", !dots.legacy.tracked, dots.legacy);
     check("new dot is clickable", dots.tracked.tracked, dots.tracked);
-    check("today turns green after a perfect round", dots.today.includes("is-perfect"), dots.today);
 
     await page.click('[data-checkin-day="2026-11-21"]');
     await page.waitForFunction(() => !document.querySelector("#sheet").classList.contains("hidden"), { timeout: 5000 });
@@ -294,6 +329,16 @@ async function answerCorrect(page) {
     await page.screenshot({ path: path.join(OUT, "28-checkin-day.png") });
     await page.evaluate(() => document.querySelector("#daySheetClose").click());
     await sleep(200);
+
+    // The "today" dot lives in the current check-in month (04:00 rollover),
+    // so go back there before asserting it.
+    const todayKey = await page.evaluate(() => window.__enghelper.dateKey());
+    const [todayYear, todayMonth] = todayKey.split("-").map(Number);
+    check("calendar returns to today's month", await goToMonth(todayYear, todayMonth - 1), todayKey);
+    const todayClass = await page.evaluate(
+      () => document.querySelectorAll(".checkin-cell.is-today")[0]?.className || ""
+    );
+    check("today turns green after a perfect round", todayClass.includes("is-perfect"), todayClass);
 
     /* --------------------------------------- 5. random reinforcement */
     await page.evaluate(() => {

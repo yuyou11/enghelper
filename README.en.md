@@ -57,7 +57,7 @@ uv pip install --python .venv/bin/python \
 Or install the DEB (recommended for regular users):
 
 ```bash
-sudo apt install ./dist/enghelper_1.0.10_all.deb
+sudo apt install ./dist/enghelper_1.1.0_all.deb
 enghelper
 ```
 
@@ -366,8 +366,8 @@ needs numpy + onnxruntime from `.venv`.
 
 ## Mobile (Android APK)
 
-- Package: `dist/EngHelper-2.2.6.apk` (about 37 MB, Android 10+), signed with the project's
-  self-signed key. The teacher edition, `dist/EngHelper-Teacher-2.2.6.apk`, drops check-in and
+- Package: `dist/EngHelper-2.3.1.apk` (about 37 MB, Android 10+), signed with the project's
+  self-signed key. The teacher edition, `dist/EngHelper-Teacher-2.3.1.apk`, drops check-in and
   uses its own package id, so both can be installed side by side. Most of the size is the bundled
   PP-OCRv6_tiny models (6 MB) and ONNX Runtime (arm64-v8a / x86_64).
 - UI: a native WebView hosting a single-page UI with four tabs (Lookup / AI Translate / OCR /
@@ -450,15 +450,15 @@ needs numpy + onnxruntime from `.venv`.
   screenshots are in `docs/mobile-screenshots/`.
 
 ```bash
-bash mobile/scripts/build_apk.sh                  # writes dist/EngHelper-2.2.6.apk
-VARIANT=teacher bash mobile/scripts/build_apk.sh  # teacher edition: EngHelper-Teacher-2.2.6.apk
+bash mobile/scripts/build_apk.sh                  # writes dist/EngHelper-2.3.1.apk
+VARIANT=teacher bash mobile/scripts/build_apk.sh  # teacher edition: EngHelper-Teacher-2.3.1.apk
 ```
 
 Building and installing the desktop DEB:
 
 ```bash
 bash desktop/scripts/build_deb.sh
-sudo apt install ./dist/enghelper_1.0.8_all.deb
+sudo apt install ./dist/enghelper_1.1.0_all.deb
 ```
 
 The packaging script installs the dictionary at `/usr/share/enghelper/ecdict.db`, `main.py` and

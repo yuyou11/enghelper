@@ -7,7 +7,7 @@ cloud account; the desktop only renders them.
 from __future__ import annotations
 
 import calendar
-from datetime import date
+from datetime import date, datetime, timedelta
 
 from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QColor, QFont, QPainter, QPen
@@ -15,7 +15,22 @@ from PyQt6.QtWidgets import QWidget
 
 CHECKIN_START = "2026-11-23"
 
+# Check-ins roll over at 04:00 local time, matching the phone: a session that
+# ends at 01:30 still counts for the previous day, so the calendar's "today"
+# must not jump at midnight either.
+CHECKIN_DAY_START_HOUR = 4
+
+
+def checkin_today(now: datetime | None = None) -> date:
+    """Local date that check-ins currently belong to (04:00 rollover)."""
+    moment = now or datetime.now()
+    day = moment.date()
+    if moment.hour < CHECKIN_DAY_START_HOUR:
+        day -= timedelta(days=1)
+    return day
+
 DONE_COLOR = QColor("#2563eb")
+DONE_PERFECT_COLOR = QColor("#22c55e")
 MISSED_COLOR = QColor("#ef4444")
 OUT_COLOR = QColor("#dde4ec")
 TODAY_TODO_COLOR = QColor("#0f172a")
@@ -41,7 +56,8 @@ class CheckinCalendar(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._days: dict[str, int] = {}
-        today = date.today()
+        self._perfect: set[str] = set()
+        today = checkin_today()
         self._year = today.year
         self._month = today.month
         self._arrow_left = QRectF()
@@ -56,6 +72,7 @@ class CheckinCalendar(QWidget):
     # -- data ---------------------------------------------------------------
     def set_days(self, days: dict) -> None:
         parsed: dict[str, int] = {}
+        perfect: set[str] = set()
         for key, value in (days or {}).items():
             text = str(key or "")
             if len(text) != 10 or text[4] != "-" or text[7] != "-":
@@ -69,12 +86,19 @@ class CheckinCalendar(QWidget):
                 parsed[text] = max(0, int(count or 0))
             except (TypeError, ValueError):
                 parsed[text] = 0
+            if isinstance(value, dict) and value.get("perfect") is True:
+                perfect.add(text)
         self._days = parsed
+        self._perfect = perfect
         self.update()
 
     @property
     def days(self) -> dict[str, int]:
         return dict(self._days)
+
+    @property
+    def perfect_days(self) -> set[str]:
+        return set(self._perfect)
 
     def month_stats(self) -> tuple[int, int]:
         prefix = f"{self._year:04d}-{self._month:02d}-"
@@ -84,7 +108,7 @@ class CheckinCalendar(QWidget):
     # -- month navigation ---------------------------------------------------
     def _shift_month(self, delta: int) -> None:
         index = self._year * 12 + (self._month - 1) + delta
-        today = date.today()
+        today = checkin_today()
         limit = today.year * 12 + (today.month - 1)
         index = min(limit, index)
         self._year, self._month = divmod(index, 12)
@@ -130,7 +154,7 @@ class CheckinCalendar(QWidget):
         self._arrow_right = QRectF(rect.right() - 34, 4, 28, 28)
         painter.setPen(MUTED_COLOR)
         painter.drawText(self._arrow_left, Qt.AlignmentFlag.AlignCenter, "‹")
-        at_latest = (self._year, self._month) >= (date.today().year, date.today().month)
+        at_latest = (self._year, self._month) >= (checkin_today().year, checkin_today().month)
         painter.setPen(QColor("#cbd5e1") if at_latest else MUTED_COLOR)
         painter.drawText(self._arrow_right, Qt.AlignmentFlag.AlignCenter, "›")
 
@@ -143,7 +167,7 @@ class CheckinCalendar(QWidget):
             painter.drawText(cell, Qt.AlignmentFlag.AlignCenter, label)
 
         # grid
-        today = date.today()
+        today = checkin_today()
         today_key = today.isoformat()
         first_weekday, days_in_month = calendar.monthrange(self._year, self._month)
         rows = (first_weekday + days_in_month + 6) // 7
@@ -164,12 +188,18 @@ class CheckinCalendar(QWidget):
             is_today = key == today_key
             in_range = CHECKIN_START <= key <= today_key
             checked_here = key in self._days
+            perfect_here = key in self._perfect
             center_x = cell.center().x()
             dot_center = QPointF(center_x, cell.top() + 13)
 
             if is_today:
                 radius = TODAY_RADIUS
-                color = DONE_COLOR if checked_here else TODAY_TODO_COLOR
+                if checked_here and perfect_here:
+                    color = DONE_PERFECT_COLOR
+                elif checked_here:
+                    color = DONE_COLOR
+                else:
+                    color = TODAY_TODO_COLOR
                 halo = QColor(color)
                 halo.setAlpha(36)
                 painter.setBrush(halo)
@@ -178,7 +208,12 @@ class CheckinCalendar(QWidget):
                 label_color = TEXT_COLOR if checked_here else TODAY_TODO_COLOR
             elif in_range:
                 radius = DOT_RADIUS
-                color = DONE_COLOR if checked_here else MISSED_COLOR
+                if perfect_here:
+                    color = DONE_PERFECT_COLOR
+                elif checked_here:
+                    color = DONE_COLOR
+                else:
+                    color = MISSED_COLOR
                 label_color = FAINT_COLOR
             else:
                 radius = DOT_RADIUS
@@ -207,6 +242,7 @@ class CheckinCalendar(QWidget):
         x = MARGIN
         for color, label in (
             (DONE_COLOR, "打卡"),
+            (DONE_PERFECT_COLOR, "全部记住"),
             (MISSED_COLOR, "未打卡"),
             (TODAY_TODO_COLOR, "今天未打卡"),
             (OUT_COLOR, "统计外"),
@@ -243,6 +279,8 @@ class CheckinCalendar(QWidget):
                 count = self._days.get(key)
                 if count is None:
                     self.setToolTip(f"{key} · 未打卡")
+                elif key in self._perfect:
+                    self.setToolTip(f"{key} · 已打卡 {count} 词 · 全部记住")
                 else:
                     self.setToolTip(f"{key} · 已打卡 {count} 词")
                 break

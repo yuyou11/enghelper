@@ -245,8 +245,19 @@ function now() {
 }
 
 /* ------------------------------------------------------------- check-in */
+/* The check-in day rolls over at 04:00 local time: a round that ends at 01:30
+   still belongs to the previous day.  Every check-in date (records, calendar
+   "today", day summaries) goes through dateKey(), so this is the single knob. */
+const CHECKIN_DAY_START_HOUR = 4;
+
+function checkinDate(value) {
+  const date = value ? new Date(value) : new Date();
+  if (date.getHours() < CHECKIN_DAY_START_HOUR) date.setDate(date.getDate() - 1);
+  return date;
+}
+
 function dateKey(date) {
-  const value = date || new Date();
+  const value = checkinDate(date);
   const pad = (n) => String(n).padStart(2, "0");
   return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
 }
@@ -279,6 +290,10 @@ function normalizeCheckins(saved) {
       }
       record.wrong = wrong;
       record.perfect = value.perfect === true && wrong.length === 0;
+    } else if (value.perfect === true) {
+      // Legacy records carry no missed-word list, but the server may still know
+      // the day ended perfect; keep the green dot alive on a fresh install.
+      record.perfect = true;
     }
     if (value.last && typeof value.last === "object") {
       const lastWrong = [];
@@ -423,8 +438,12 @@ function mergeCheckins(remote) {
       };
       // Missed-word detail lives only on this device; keep it across merges,
       // and keep legacy records (no `wrong` key) untracked.
-      if (current && Array.isArray(current.wrong)) merged.wrong = current.wrong;
-      if (current && current.perfect === true) merged.perfect = true;
+      if (current && Array.isArray(current.wrong)) {
+        merged.wrong = current.wrong;
+        merged.perfect = current.perfect === true;
+      } else {
+        merged.perfect = value.perfect === true || Boolean(current && current.perfect === true);
+      }
       if (current && current.last) merged.last = current.last;
       state.checkins[key] = merged;
       changed = true;
@@ -7777,7 +7796,7 @@ let checkinMonth = null;
 let checkinAnimating = false;
 
 function currentCheckinMonth() {
-  const today = new Date();
+  const today = checkinDate();
   return { year: today.getFullYear(), month: today.getMonth() };
 }
 

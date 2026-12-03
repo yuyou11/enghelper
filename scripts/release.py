@@ -146,6 +146,17 @@ def sync_desktop(new_name: str, message: str, add_changelog: bool, dry: bool) ->
         if _write(MAN_PAGE, updated, dry):
             changed.append(str(MAN_PAGE.relative_to(ROOT)))
 
+    for rel in README_FILES:
+        path = ROOT / rel
+        text = path.read_text(encoding="utf-8")
+        updated = re.sub(
+            r"enghelper_(\d+\.\d+\.\d+)_all\.deb",
+            lambda m: m.group(0) if m.group(1) == new_name else f"enghelper_{new_name}_all.deb",
+            text,
+        )
+        if _write(path, updated, dry):
+            changed.append(rel)
+
     if WINDOWS_ISS.exists():
         text = WINDOWS_ISS.read_text(encoding="utf-8")
         updated = re.sub(r'#define MyAppVersion "[^"]*"', f'#define MyAppVersion "{new_name}"', text)

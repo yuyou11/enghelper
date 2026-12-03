@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           enghelper
-Version:        1.0.10
+Version:        1.1.0
 Release:        1%{?dist}
 Summary:        Offline-first English study helper with AI translation and handwriting OCR
 License:        MIT
@@ -91,6 +91,10 @@ install -m 0644 data/ocr/ppocr/det.onnx data/ocr/ppocr/rec.onnx \
 %{_datadir}/enghelper/ocr/ppocr
 
 %changelog
+* Thu Dec 03 2026 EngHelper <enghelper@example.invalid> - 1.1.0-1
+- 打卡日历显示「全部记住」的绿色标记
+* Wed Dec 02 2026 EngHelper <enghelper@example.invalid> - 1.0.11-1
+- 打卡日历的今天标记跟随手机在 04:00 切换
 * Tue Dec 01 2026 EngHelper <enghelper@example.invalid> - 1.0.10-1
 - Sync endpoint moved to https://api.stushark.cn; the apex now serves the website
 - Public TLS for stushark.cn/www via Let's Encrypt (TLS-ALPN), private CA for the API
