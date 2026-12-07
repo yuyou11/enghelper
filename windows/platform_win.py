@@ -77,6 +77,7 @@ def bootstrap(repo_root: Path) -> dict[str, str]:
         os.environ.setdefault("ENGHELPER_CONFIG", str(config_path))
         os.environ.setdefault("ENGHELPER_ECDICT", str(root / "data" / "ecdict.db"))
         os.environ.setdefault("ENGHELPER_OCR_DIR", str(root / "data" / "ocr" / "ppocr"))
+        os.environ.setdefault("ENGHELPER_PHRASES_DIR", str(root / "data" / "phrases"))
         settings = {
             "mode": "frozen",
             "bundle": str(root),

@@ -64,7 +64,11 @@ class BaiduOCRClientTests(unittest.TestCase):
             FakeResponse(
                 {
                     "words_result": [
-                        {"words": "abandon", "probability": {"average": 0.98}},
+                        {
+                            "words": "abandon",
+                            "probability": {"average": 0.98},
+                            "location": {"left": 10, "top": 20, "width": 100, "height": 30},
+                        },
                         {"words": "banana"},
                     ],
                     "words_result_num": 2,
@@ -75,6 +79,8 @@ class BaiduOCRClientTests(unittest.TestCase):
         lines = self.client.recognize_bytes(make_image())
         self.assertEqual([line.words for line in lines], ["abandon", "banana"])
         self.assertAlmostEqual(lines[0].probability, 0.98)
+        self.assertEqual(lines[0].box, (10, 20, 110, 50))
+        self.assertIsNone(lines[1].box)
 
         token_call, ocr_call = self.session.calls
         self.assertEqual(token_call["url"], "https://aip.baidubce.com/oauth/2.0/token")
@@ -84,6 +90,21 @@ class BaiduOCRClientTests(unittest.TestCase):
         self.assertEqual(ocr_call["params"]["access_token"], "tok-123")
         self.assertTrue(ocr_call["data"]["image"])
         self.assertEqual(ocr_call["data"]["detect_direction"], "true")
+
+    def test_invalid_location_is_ignored(self):
+        self.session.post_queue = [
+            FakeResponse(TOKEN),
+            FakeResponse(
+                {
+                    "words_result": [
+                        {"words": "zero", "location": {"left": 5, "top": 6, "width": 0, "height": 9}},
+                        {"words": "text", "location": {"left": "x", "top": 1}},
+                    ]
+                }
+            ),
+        ]
+        lines = self.client.recognize_bytes(make_image())
+        self.assertEqual([line.box for line in lines], [None, None])
 
     def test_token_is_cached_across_calls(self):
         self.session.post_queue = [

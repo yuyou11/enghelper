@@ -127,5 +127,30 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(data.decode("utf-8"), "study  n.\nrun  vi.\n")
 
 
+class PhraseExportTests(unittest.TestCase):
+    """Multi-word OCR phrases must survive standardisation and every export."""
+
+    ROWS = [{"word": "give up", "pos": "", "translation": "放弃"}]
+
+    def test_collect_standard_rows_keeps_the_space(self):
+        rows = collect_standard_rows([{"word": "give up", "translation": "放弃"}], lookup)
+        self.assertEqual(rows, [{"word": "give up", "pos": "", "translation": "放弃"}])
+
+    def test_text_export_keeps_the_phrase_intact(self):
+        data = build_export("txt", self.ROWS, {}, "词表")
+        self.assertEqual(data.decode("utf-8"), "give up\n")
+
+    def test_docx_and_xlsx_keep_the_phrase_intact(self):
+        docx = build_docx(self.ROWS, {}, "词表")
+        with zipfile.ZipFile(io.BytesIO(docx)) as archive:
+            document = archive.read("word/document.xml").decode("utf-8")
+        self.assertIn("give up", document)
+
+        xlsx = build_xlsx(self.ROWS, {}, "词表")
+        with zipfile.ZipFile(io.BytesIO(xlsx)) as archive:
+            sheet = archive.read("xl/worksheets/sheet1.xml").decode("utf-8")
+        self.assertIn("give up", sheet)
+
+
 if __name__ == "__main__":
     unittest.main()

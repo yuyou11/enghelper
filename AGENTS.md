@@ -39,8 +39,8 @@ Windows 端改动后用 `powershell -ExecutionPolicy Bypass -File windows\script
 恢复词库（仓库内置 33 MB 压缩快照）：
 
 ```bash
-python3 scripts/install_ecdict_db.py          # data/ecdict.db.xz -> data/ecdict.db（771,045 条）
-python3 scripts/install_ecdict_db.py --check  # 只校验
+python3 scripts/install_ecdict_db.py          # 恢复 data/ecdict.db（771,045 条）并生成 data/fuzzy.bin
+python3 scripts/install_ecdict_db.py --check  # 校验数据库与模糊索引
 ```
 
 不要用 `scripts/build_ecdict_db.py` 从 CSV 重建替代：只有 770,614 条且缺词书标签。
@@ -55,6 +55,10 @@ python3 scripts/install_ecdict_db.py --check  # 只校验
 ```bash
 node mobile/scripts/mobile_sync_test.js
 node mobile/scripts/mobile_checkin_test.js
+node mobile/scripts/mobile_state_test.js     # 词库存储 v2：迁移/去重/索引/aux 拆分
+node mobile/scripts/mobile_phrase_test.js    # OCR 词组候选（缺 phrases.json 时跳过）
+node mobile/scripts/mobile_fuzzy_test.js     # 查词模糊匹配（缺 fuzzy.bin 时跳过）
+node mobile/scripts/mobile_ocr_fuzzy_test.js # OCR 形近替换 + 模糊匹配
 ```
 
 ## 构建临时目录

@@ -33,6 +33,7 @@ class AppContext(QObject):
         self.store = WordbookStore(config.wordbook_dir)
         self.account = AccountStore(config.account_path)
         self._dict: DictDB | None = None
+        self._phrases = None
         self.ensure_current_book()
         self.sync = SyncEngine(self)
 
@@ -42,11 +43,23 @@ class AppContext(QObject):
             self._dict = DictDB(self.config.ecdict_db)
         return self._dict
 
+    def phrase_index(self):
+        """Loaded OCR phrase lexicon (empty when the generated files are absent)."""
+        if self._phrases is None:
+            from ..phrases import PhraseIndex
+
+            directory = self.config.phrases_dir
+            self._phrases = PhraseIndex.load(
+                directory / "phrases.json", directory / "lemmas.json"
+            )
+        return self._phrases
+
     def close(self) -> None:
         self.sync.shutdown()
         if self._dict is not None:
             self._dict.close()
             self._dict = None
+        self._phrases = None
 
     # -- wordbooks -------------------------------------------------------
     def current_name(self) -> str:
@@ -111,6 +124,7 @@ class AppContext(QObject):
         if self._dict is not None:
             self._dict.close()
             self._dict = None
+        self._phrases = None
         desired = self.config.wordbook_dir
         if self.store.directory != desired:
             self.store = WordbookStore(desired)

@@ -111,13 +111,70 @@ async function answerCorrect(page) {
       const api = window.__enghelper;
       const book = api.state.books[0];
       book.name = "四级核心词";
-      api.state.current = book.name;
+      api.setCurrentBook(book);
       for (const word of words) {
         const entry = await api.Dict.lookup(word);
         if (entry) api.addEntries([entry], "查词");
       }
       api.save();
     }, SEED);
+
+    /* ---------------------------------- 0. phrase rendering regression */
+    // Multi-word entries must wrap in the check-in card: the generic .word /
+    // .translation list classes used to leak nowrap + ellipsis + a 2-line clamp
+    // into the prompt, turning "look forward to" into "look forward...".
+    const phraseCard = await page.evaluate(() => {
+      const recite = window.__enghelper.Recite;
+      const overlay = document.querySelector("#reciteOverlay");
+      const wasHidden = overlay.classList.contains("hidden");
+      const saved = { queue: recite.queue, index: recite.index, mode: recite.mode, open: recite.open };
+      // The overlay is normally closed; show it so the browser performs layout
+      // and the height/line assertions below are meaningful.
+      overlay.classList.remove("hidden");
+      recite.queue = [{
+        word: "take something for granted",
+        phonetic: "",
+        translation: "认为理所当然；想当然；把某事视为理所当然而不加珍惜",
+        tag: "cet4",
+        pos: "",
+        rank: 0,
+      }];
+      recite.index = 0;
+      recite.mode = "zh";
+      recite.open = true;
+      recite.renderQuestion(false);
+      const word = document.querySelector(".recite-prompt.recite-word");
+      const wordStyle = getComputedStyle(word);
+      const result = {
+        text: word.textContent,
+        whiteSpace: wordStyle.whiteSpace,
+        overflow: wordStyle.overflow,
+        textOverflow: wordStyle.textOverflow,
+        lines: word.getBoundingClientRect().height / parseFloat(wordStyle.lineHeight),
+      };
+      recite.renderQuestion(true);
+      const answer = document.querySelector(".recite-answer-word.recite-translation");
+      const answerStyle = getComputedStyle(answer);
+      result.answerText = answer.textContent;
+      result.answerDisplay = answerStyle.display;
+      result.answerClamp = answerStyle.webkitLineClamp;
+      if (wasHidden) overlay.classList.add("hidden");
+      recite.queue = saved.queue || [];
+      recite.index = saved.index || 0;
+      recite.mode = saved.mode || "en";
+      recite.open = saved.open;
+      recite.render();
+      return result;
+    });
+    check("long phrases wrap in the check-in card instead of showing an ellipsis",
+      phraseCard.text === "take something for granted" &&
+        phraseCard.whiteSpace === "normal" &&
+        phraseCard.textOverflow !== "ellipsis" &&
+        phraseCard.lines > 1.5 &&
+        phraseCard.answerText.includes("想当然") &&
+        phraseCard.answerDisplay === "block" &&
+        phraseCard.answerClamp === "none", phraseCard);
+    await page.evaluate(() => window.__enghelper.Recite.close());
 
     /* ------------------------------------------------ 1. wrong answer flow */
     await page.evaluate(() => window.__enghelper.Recite.openCheckin());
@@ -181,6 +238,28 @@ async function answerCorrect(page) {
       await page.evaluate(() =>
         document.querySelector("#sheet").classList.contains("hidden") &&
         document.querySelector("#reciteBody").textContent.includes("未答对 1 个")));
+
+    // Android hardware back / edge swipe is routed through __handleBack; with
+    // a card above the review page it must close the card, not the page.
+    await page.click("[data-wrong-word]");
+    await page.waitForSelector("#wordDetailClose", { timeout: 5000 });
+    await sleep(260);
+    const stacked = await page.evaluate(() => ({
+      sheetOpen: !document.querySelector("#sheet").classList.contains("hidden"),
+      reciteOpen: !document.querySelector("#reciteOverlay").classList.contains("hidden"),
+    }));
+    const backHandled = await page.evaluate(() => window.__handleBack());
+    await sleep(300);
+    const afterBack = await page.evaluate(() => ({
+      sheetHidden: document.querySelector("#sheet").classList.contains("hidden"),
+      reciteOpen: !document.querySelector("#reciteOverlay").classList.contains("hidden"),
+      reviewVisible: document.querySelector("#reciteBody").textContent.includes("未答对 1 个"),
+      staleClass: document.body.classList.contains("sheet-over-overlay"),
+    }));
+    check("hardware back closes the word card, keeping the review page",
+      stacked.sheetOpen && stacked.reciteOpen && backHandled === true &&
+        afterBack.sheetHidden && afterBack.reciteOpen && afterBack.reviewVisible &&
+        !afterBack.staleClass, { stacked, afterBack });
 
     await page.click('[data-rec-act="back"]');
     await page.waitForFunction(

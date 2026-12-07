@@ -1,10 +1,10 @@
 # EngHelper Android 版
 
-把桌面版「查词 / AI 翻译 / 识别 / 词库」搬到手机上：默认用内置 **PP-OCRv6_tiny** 离线识别，
+把桌面版「查词 / AI 翻译 / 识别 / 词库」搬到手机上：查词有前缀 / 精确 / 包含 / 模糊四种模式，模糊模式用离线 BK-tree 做编辑距离 2 的匹配；OCR 识别结果也会先做形近替换、再做模糊匹配，默认用内置 **PP-OCRv6_tiny** 离线识别，
 也可以切到百度云端 OCR；AI 走 DeepSeek / OpenCode Go，词库 JSON 与桌面版互通。
 
-安装包：`dist/EngHelper-2.3.1.apk`（约 37 MB，最低 Android 10 / API 29；含 PP-OCRv6_tiny 模型与 ONNX Runtime）。
-教师版：`dist/EngHelper-Teacher-2.3.1.apk`（同样功能，去掉打卡），两个包的包名不同，可以同时安装。
+安装包：`dist/EngHelper-2.4.0.apk`（约 37 MB，最低 Android 10 / API 29；含 PP-OCRv6_tiny 模型与 ONNX Runtime）。
+教师版：`dist/EngHelper-Teacher-2.4.0.apk`（同样功能，去掉打卡），两个包的包名不同，可以同时安装。
 
 <p>
   <img src="../docs/mobile-screenshots/00-lookup-idle.png" width="240" alt="查词：居中待输入">
@@ -35,7 +35,7 @@
 
 ## 安装
 
-1. 把 `dist/EngHelper-2.3.1.apk`（教师版用 `dist/EngHelper-Teacher-2.3.1.apk`）传到手机（QQ / 数据线 / `adb install -r` 均可）。
+1. 把 `dist/EngHelper-2.4.0.apk`（教师版用 `dist/EngHelper-Teacher-2.4.0.apk`）传到手机（QQ / 数据线 / `adb install -r` 均可）。
 2. 点击安装，按提示允许「安装未知来源应用」。
 3. 首次打开即可查词；识别默认用内置的 PP-OCRv6_tiny，完全离线、不需要 Key。
    想用百度云端识别时，到「设置 → 识别 OCR」关闭「本地 OCR」开关，并填写百度 Key；
@@ -210,7 +210,7 @@
 
 ```bash
 VARIANT=teacher bash mobile/scripts/build_apk.sh
-# 输出 dist/EngHelper-Teacher-2.3.1.apk
+# 输出 dist/EngHelper-Teacher-2.4.0.apk
 ```
 
 新建词库时支持**批量建库**：在名称输入框下面可以**多选** **四级 / 六级 / 中考 / 高考**

@@ -135,7 +135,7 @@ async function waitForServer(url, timeoutMs) {
       const api = window.__enghelper;
       const book = api.state.books[0];
       book.name = "四级核心词";
-      api.state.current = "四级核心词";
+      api.setCurrentBook(book);
       const rows = [];
       for (const word of words) {
         const entry = await api.Dict.lookup(word);
@@ -504,7 +504,8 @@ async function waitForServer(url, timeoutMs) {
         ocrBookSwitched.hint.includes("OCR 测试词库"), ocrBookSwitched);
     await page.evaluate(() => {
       const api = window.__enghelper;
-      api.state.current = "四级核心词";
+      const current = api.state.books.find((book) => book.name === "四级核心词");
+      if (current) api.setCurrentBook(current);
       api.state.books = api.state.books.filter((book) => book.name !== "OCR 测试词库");
       api.save();
       api.renderShelf();
@@ -1378,7 +1379,7 @@ async function waitForServer(url, timeoutMs) {
           mastered,
         })),
       });
-      api.state.current = "属性测试";
+      api.setCurrentBook(api.state.books.find((book) => book.id === "attrs-source"));
       api.renderHeader();
       api.renderShelf();
       api.openBookDetail("attrs-source");

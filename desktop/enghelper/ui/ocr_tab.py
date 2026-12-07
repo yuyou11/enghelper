@@ -138,12 +138,26 @@ class OcrTab(QWidget):
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(10, 0, 0, 0)
         right_layout.setSpacing(8)
-        right_layout.addWidget(QLabel("识别结果（勾选后加入当前词库）"))
+        right_layout.addWidget(QLabel("词组候选（跨行自动匹配，勾选后加入当前词库）"))
+        self.phrase_table = CandidateTable()
+        right_layout.addWidget(self.phrase_table, 1)
+        phrase_actions = QHBoxLayout()
+        self.add_phrases_btn = QPushButton("加入选中的词组")
+        self.add_phrases_btn.setStyleSheet(PRIMARY_BUTTON)
+        self.phrase_status = status_label("")
+        self.phrase_status.setWordWrap(True)
+        phrase_actions.addWidget(self.add_phrases_btn)
+        phrase_actions.addSpacing(10)
+        phrase_actions.addWidget(self.phrase_status, 1)
+        right_layout.addLayout(phrase_actions)
+
+        right_layout.addWidget(QLabel("单词候选（勾选后加入当前词库）"))
         self.table = CandidateTable()
-        right_layout.addWidget(self.table, 1)
+        right_layout.addWidget(self.table, 2)
         table_actions = QHBoxLayout()
         self.select_all_btn = QPushButton("全选新词")
         self.select_all_btn.setStyleSheet(SECONDARY_BUTTON)
+        self.select_all_btn.setToolTip("同时勾选词组和单词中状态为「新」的条目")
         self.select_none_btn = QPushButton("全不选")
         self.select_none_btn.setStyleSheet(SECONDARY_BUTTON)
         self.wordlist_btn = QPushButton("生成词表")
@@ -191,10 +205,11 @@ class OcrTab(QWidget):
         self.remove_btn.clicked.connect(self.remove_selected)
         self.clear_btn.clicked.connect(self.clear_files)
         self.start_btn.clicked.connect(self.start_recognition)
-        self.select_all_btn.clicked.connect(lambda: self.table.check_all(True))
-        self.select_none_btn.clicked.connect(lambda: self.table.check_all(False))
+        self.select_all_btn.clicked.connect(lambda: self._check_all(True))
+        self.select_none_btn.clicked.connect(lambda: self._check_all(False))
         self.wordlist_btn.clicked.connect(self.open_word_list)
         self.add_words_btn.clicked.connect(self.add_selected)
+        self.add_phrases_btn.clicked.connect(self.add_selected_phrases)
         self.manual_btn.clicked.connect(self.add_manual)
         self.manual_edit.returnPressed.connect(self.add_manual)
         self.engine_combo.currentIndexChanged.connect(self._engine_changed)
@@ -241,9 +256,16 @@ class OcrTab(QWidget):
     def clear_files(self) -> None:
         self.file_list.clear()
         self.table.set_candidates([])
+        self.phrase_table.set_candidates([])
         self.words_status.setText("")
+        self.phrase_status.setText("")
         self.status.setText("")
         self._update_buttons()
+
+    def _check_all(self, checked: bool) -> None:
+        """Apply 全选/全不选 to both the phrase and word candidate tables."""
+        self.phrase_table.check_all(checked)
+        self.table.check_all(checked)
 
     def _update_buttons(self) -> None:
         count = self.file_list.count()
@@ -366,6 +388,7 @@ class OcrTab(QWidget):
             words: list[str] = []
             failures: list[str] = []
             line_count = 0
+            pages: list[list] = []
             for index, path in enumerate(paths, start=1):
                 emit_progress(index - 1, len(paths), path)
                 try:
@@ -374,11 +397,26 @@ class OcrTab(QWidget):
                     failures.append(f"{path.rsplit('/', 1)[-1]}: {exc}")
                     continue
                 line_count += len(lines)
+                pages.append(lines)
                 text = "\n".join(line.words for line in lines)
                 words.extend(extract_words(text, filter_stopwords=filter_stopwords))
                 emit_progress(index, len(paths), path)
             if not words and failures:
                 raise OcrError("所有图片都识别失败：\n" + "\n".join(failures[:3]))
+
+            # Phrases are matched per page so two-column layouts keep their
+            # geometry; the index is loaded lazily and empties out gracefully.
+            phrase_index = self.context.phrase_index()
+            phrase_hits = []
+            seen_phrases: set[str] = set()
+            for page in pages:
+                for hit in phrase_index.collect(page):
+                    key = hit.word.lower()
+                    if key in seen_phrases:
+                        continue
+                    seen_phrases.add(key)
+                    phrase_hits.append(hit)
+
             rows: list[dict] = []
             seen: set[str] = set()
             for word in words:
@@ -410,12 +448,32 @@ class OcrTab(QWidget):
                     }
                 )
             rows.sort(key=lambda row: (row["status"] != "new", row["word"].lower()))
+
+            phrase_rows: list[dict] = []
+            for hit in phrase_hits:
+                in_book = bool(book and book.has(hit.word))
+                phrase_rows.append(
+                    {
+                        "word": hit.word,
+                        "phonetic": "",
+                        "translation": hit.translation,
+                        "tag": hit.tag,
+                        "core": hit.core,
+                        "status": "known" if in_book else "new",
+                        "checked": not in_book,
+                    }
+                )
+            phrase_rows.sort(
+                key=lambda row: (row["status"] != "new", row["word"].lower())
+            )
             return {
                 "rows": rows,
+                "phrase_rows": phrase_rows,
                 "images": len(paths),
                 "failed": failures,
                 "lines": line_count,
                 "words": len(seen),
+                "phrases": len(phrase_rows),
             }
 
         self.progress.setRange(0, len(paths))
@@ -441,18 +499,31 @@ class OcrTab(QWidget):
         self.progress.hide()
         self.start_btn.setEnabled(True)
         rows = result["rows"]
+        phrase_rows = result.get("phrase_rows") or []
         self.table.set_candidates(rows)
+        self.phrase_table.set_candidates(phrase_rows)
         new_count = sum(1 for row in rows if row.get("status") == "new")
+        new_phrases = sum(1 for row in phrase_rows if row.get("status") == "new")
         message = (
-            f"识别 {result['images']} 张图片、{result['lines']} 行文本，得到 {result['words']} 个单词；"
-            f"{new_count} 个可加入当前词库"
+            f"识别 {result['images']} 张图片、{result['lines']} 行文本，得到 "
+            f"{result['words']} 个单词、{len(phrase_rows)} 个词组；"
+            f"{new_count} 个单词、{new_phrases} 个词组可加入当前词库"
         )
         if result["failed"]:
             message += f"（{len(result['failed'])} 张失败）"
-        self.status.setText(f"识别完成 · 共 {len(rows)} 个结果")
+        self.status.setText(
+            f"识别完成 · 共 {len(rows)} 个单词、{len(phrase_rows)} 个词组"
+        )
         self.words_status.setText(message)
         if result["failed"]:
             self.words_status.setToolTip("\n".join(result["failed"]))
+        if phrase_rows:
+            self.phrase_status.setText(
+                f"词组候选 {len(phrase_rows)} 个，"
+                f"{new_phrases} 个可加入「{self.context.current_name()}」"
+            )
+        else:
+            self.phrase_status.setText("本次没有匹配到词组")
 
     def _on_failed(self, message: str) -> None:
         self.progress.hide()
@@ -492,6 +563,23 @@ class OcrTab(QWidget):
         if skipped:
             message += f"，{len(skipped)} 个已存在"
         self.words_status.setText(message)
+
+    def add_selected_phrases(self) -> None:
+        rows = self.phrase_table.checked_rows()
+        if not rows:
+            self.phrase_status.setText("请先勾选要加入的词组")
+            return
+        try:
+            added, skipped = self.context.add_entries(rows, SOURCE_OCR)
+        except Exception as exc:  # noqa: BLE001
+            show_error(self, "加入失败", str(exc))
+            return
+        if added:
+            self.phrase_table.update_statuses({word: "added" for word in added})
+        message = f"已加入 {len(added)} 个词组到「{self.context.current_name()}」"
+        if skipped:
+            message += f"，{len(skipped)} 个已存在"
+        self.phrase_status.setText(message)
 
     def add_manual(self) -> None:
         text = self.manual_edit.text().strip()

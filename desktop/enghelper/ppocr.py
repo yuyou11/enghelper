@@ -164,7 +164,13 @@ class PPOCREngine:
                 continue
             if len(text) <= 1 and score < 0.75:
                 continue
-            lines.append(OcrLine(words=text, probability=score))
+            lines.append(
+                OcrLine(
+                    words=text,
+                    probability=score,
+                    box=(box.x0, box.y0, box.x1, box.y1),
+                )
+            )
         if not lines:
             raise OcrError("识别结果为空，请换一张更清晰的图片")
         return lines

@@ -33,10 +33,26 @@ rm -rf "$STAGE/enghelper/__pycache__" "$STAGE/native/build"
 find "$STAGE" -name '*.pyc' -delete
 mkdir -p "$STAGE/data"
 cp -a "$ROOT/data/ecdict.db" "$STAGE/data/"
+if [[ ! -f "$ROOT/data/fuzzy.bin" || "$ROOT/data/fuzzy.bin" -ot "$ROOT/data/ecdict.db" ]]; then
+    echo "==> building fuzzy lookup index"
+    python3 "$ROOT/scripts/build_fuzzy_index.py"
+fi
+cp -a "$ROOT/data/fuzzy.bin" "$STAGE/data/"
 mkdir -p "$STAGE/data/ocr/ppocr"
 cp -a "$ROOT/data/ocr/ppocr/det.onnx" "$ROOT/data/ocr/ppocr/rec.onnx" \
       "$ROOT/data/ocr/ppocr/ppocr_keys.txt" "$ROOT/data/ocr/ppocr/meta.json" \
       "$STAGE/data/ocr/ppocr/"
+
+RPM_DEFINES=()
+if [[ -f "$ROOT/data/phrases/phrases.json" && -f "$ROOT/data/phrases/lemmas.json" ]]; then
+    echo "==> staging phrase index"
+    mkdir -p "$STAGE/data/phrases"
+    cp -a "$ROOT/data/phrases/phrases.json" "$ROOT/data/phrases/lemmas.json" \
+          "$STAGE/data/phrases/"
+    RPM_DEFINES+=(--define "with_phrases 1")
+else
+    echo "warning: data/phrases 未生成（先运行 python3 scripts/build_phrase_index.py）；RPM 不含词组候选" >&2
+fi
 
 echo "==> packing source tarball (zstd)"
 tar -C "$TOP/stage" -cf - "$NAME-$VERSION" | zstd -T0 -3 -q -o "$TOP/SOURCES/$NAME-$VERSION.tar.zst"
@@ -47,6 +63,7 @@ rpmbuild -bb \
     --define "_sourcedir $TOP/SOURCES" \
     --define "_tmppath $TOP/tmp" \
     --define "debug_package %{nil}" \
+    "${RPM_DEFINES[@]}" \
     "$DESKTOP/packaging/enghelper.spec"
 
 mkdir -p "$ROOT/dist"

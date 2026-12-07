@@ -73,6 +73,9 @@ class OcrLine:
     words: str
     probability: float = 1.0
     direction: int = 0
+    # (left, top, right, bottom) in the recognised image's own coordinates.
+    # Baidu fills it from ``words_result[].location``; PP-OCR from its detector.
+    box: tuple[int, int, int, int] | None = None
 
 
 def prepare_image(
@@ -272,11 +275,29 @@ class BaiduOCRClient:
             if isinstance(item, str):
                 text = item
                 prob = 1.0
+                box = None
             else:
                 text = str(item.get("words") or "")
                 probability = item.get("probability")
                 prob = float(probability.get("average", 1.0)) if isinstance(probability, dict) else 1.0
+                box = _baidu_box(item.get("location"))
             text = text.strip()
             if text:
-                lines.append(OcrLine(words=text, probability=prob, direction=direction))
+                lines.append(OcrLine(words=text, probability=prob, direction=direction, box=box))
         return lines
+
+
+def _baidu_box(location: Any) -> tuple[int, int, int, int] | None:
+    """Convert Baidu's ``{left, top, width, height}`` into an (l, t, r, b) box."""
+    if not isinstance(location, dict):
+        return None
+    try:
+        left = int(location["left"])
+        top = int(location["top"])
+        width = int(location["width"])
+        height = int(location["height"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if width <= 0 or height <= 0:
+        return None
+    return left, top, left + width, top + height

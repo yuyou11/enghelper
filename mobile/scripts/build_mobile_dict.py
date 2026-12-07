@@ -8,6 +8,12 @@ every word that is likely to be looked up or appear in study material:
   * Collins-starred or Oxford-3000 core words
   * the 30 000 most frequent words by COCA rank or BNC rank
 
+It can optionally merge the curated phrase layer produced by
+``scripts/import_english_phrases.py`` (vault word books + english-phrases
+lists) so exam wordbooks contain collocations; pass ``--extra`` to enable it.
+The layer is off by default while the collocation feature is still being
+polished.
+
 Output: ``mobile/www/dict/<letter>.json`` (arrays) plus ``meta.json``.
 """
 
@@ -23,6 +29,7 @@ from pathlib import Path
 MOBILE = Path(__file__).resolve().parent.parent
 ROOT = MOBILE.parent
 DEFAULT_DB = ROOT / "data" / "ecdict.db"
+DEFAULT_EXTRA = ROOT / "data" / "vault" / "phrases-extra.tsv"
 DEFAULT_OUT = MOBILE / "www" / "dict"
 
 PREDICATE = """(
@@ -34,6 +41,11 @@ PREDICATE = """(
 ) AND length(word) <= 40 AND word GLOB '[A-Za-z]*'"""
 
 EXAM_TAGS = ("zk", "gk", "cet4", "cet6")
+TAG_ORDER = ("zk", "gk", "cet4", "cet6", "ky", "toefl", "ielts", "gre")
+
+
+def sort_tags(tags) -> str:
+    return " ".join(sorted(tags, key=lambda tag: TAG_ORDER.index(tag) if tag in TAG_ORDER else len(TAG_ORDER)))
 
 
 def clean(text: str) -> str:
@@ -44,6 +56,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", type=Path, default=DEFAULT_DB)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    parser.add_argument("--extra", type=Path, default=None,
+                        help="可选：手工整理/分级过的词组层 TSV（如 data/vault/phrases-extra.tsv）")
     args = parser.parse_args()
 
     if not args.db.exists():
@@ -73,6 +87,34 @@ def main() -> int:
             (exchange or "").strip(),
             rank,
         ]
+
+    extra_added = 0
+    extra_tagged = 0
+    if args.extra and args.extra.exists():
+        for line in args.extra.read_text(encoding="utf-8").splitlines():
+            if not line or line.startswith("#") or line.startswith("word\t"):
+                continue
+            parts = line.split("\t")
+            if len(parts) < 4:
+                continue
+            word, tag, phonetic, translation = (part.strip() for part in parts[:4])
+            key = word.lower()
+            if not key or not translation:
+                continue
+            tags = set(tag.split())
+            row = words.get(key)
+            if row is None:
+                words[key] = [word, phonetic, translation, sort_tags(tags), "", 0]
+                extra_added += 1
+                continue
+            merged = set(str(row[3] or "").split()) | tags
+            if merged != set(str(row[3] or "").split()):
+                extra_tagged += 1
+            row[3] = sort_tags(merged)
+            if not row[1] and phonetic:
+                row[1] = phonetic
+    if args.extra:
+        print(f"phrase layer: +{extra_added:,} entries, {extra_tagged:,} existing entries gained tags")
 
     buckets: dict[str, list[list]] = {}
     for entry in words.values():

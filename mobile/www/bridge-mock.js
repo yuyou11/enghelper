@@ -16,10 +16,29 @@
   window.Bridge = {
     platform: "web",
 
+    appVersion: function () {
+      return "开发预览";
+    },
+
     readAsset: function (path) {
       return fetch(path).then(function (response) {
         if (!response.ok) throw new Error("资源不存在：" + path);
         return response.text();
+      });
+    },
+
+    readAssetBase64: function (path) {
+      return fetch(path).then(function (response) {
+        if (!response.ok) throw new Error("资源不存在：" + path);
+        return response.arrayBuffer();
+      }).then(function (buffer) {
+        var bytes = new Uint8Array(buffer);
+        var binary = "";
+        var chunk = 0x8000;
+        for (var index = 0; index < bytes.length; index += chunk) {
+          binary += String.fromCharCode.apply(null, bytes.subarray(index, index + chunk));
+        }
+        return btoa(binary);
       });
     },
 
@@ -32,8 +51,23 @@
       return Promise.resolve(true);
     },
 
+    loadAux: function (name) {
+      return Promise.resolve(localStorage.getItem("enghelper.aux." + name) || "");
+    },
+
+    saveAux: function (name, json) {
+      localStorage.setItem("enghelper.aux." + name, json);
+      return Promise.resolve(true);
+    },
+
     resetData: function () {
       localStorage.removeItem("enghelper.data");
+      var keys = [];
+      for (var index = 0; index < localStorage.length; index += 1) {
+        var key = localStorage.key(index);
+        if (key && key.indexOf("enghelper.aux.") === 0) keys.push(key);
+      }
+      keys.forEach(function (key) { localStorage.removeItem(key); });
       return Promise.resolve(true);
     },
 

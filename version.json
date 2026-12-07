@@ -1,9 +1,9 @@
 {
   "mobile": {
-    "name": "2.3.1",
-    "code": 67
+    "name": "2.4.0",
+    "code": 68
   },
   "desktop": {
-    "name": "1.1.0"
+    "name": "1.1.2"
   }
 }

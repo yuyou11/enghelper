@@ -10,5 +10,6 @@ export ENGHELPER_CONFIG="${ENGHELPER_CONFIG:-$XDG_CONFIG_HOME/enghelper/config.j
 export ENGHELPER_DATA_DIR="${ENGHELPER_DATA_DIR:-$XDG_DATA_HOME/enghelper}"
 export ENGHELPER_ECDICT="${ENGHELPER_ECDICT:-/usr/share/enghelper/ecdict.db}"
 export ENGHELPER_OCR_DIR="${ENGHELPER_OCR_DIR:-/usr/share/enghelper/ocr/ppocr}"
+export ENGHELPER_PHRASES_DIR="${ENGHELPER_PHRASES_DIR:-/usr/share/enghelper/phrases}"
 
 exec /usr/bin/python3 /usr/lib/enghelper/main.py "$@"

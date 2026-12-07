@@ -47,6 +47,9 @@ DEFAULT_ECDICT = os.environ.get("ENGHELPER_ECDICT", "").strip() or "data/ecdict.
 DEFAULT_OCR_DIR = (
     os.environ.get("ENGHELPER_OCR_DIR", "").strip() or "data/ocr/ppocr"
 )
+DEFAULT_PHRASES_DIR = (
+    os.environ.get("ENGHELPER_PHRASES_DIR", "").strip() or "data/phrases"
+)
 
 DEFAULT_PROVIDER = {
     "label": "",
@@ -87,6 +90,7 @@ DEFAULT_PROVIDERS: dict[str, dict[str, Any]] = {
 DEFAULTS: dict[str, Any] = {
     "ecdict_db": DEFAULT_ECDICT,
     "wordbook_dir": "data/wordbooks",
+    "phrases_dir": DEFAULT_PHRASES_DIR,
     "account_file": "data/account.json",
     "sync_file": "data/sync.json",
     "current_wordbook": "",
@@ -214,6 +218,16 @@ class Config:
     @property
     def wordbook_dir(self) -> Path:
         return _resolve(self.get("wordbook_dir", "data/wordbooks"))
+
+    @property
+    def phrases_dir(self) -> Path:
+        """Directory with the generated ``phrases.json`` / ``lemmas.json``.
+
+        Shipped read-only next to the dictionary in packaged builds
+        (``ENGHELPER_PHRASES_DIR``); missing files only disable phrase
+        candidates, they never block startup.
+        """
+        return _resolve(self.get("phrases_dir", DEFAULT_PHRASES_DIR))
 
     @property
     def ocr_model_dir(self) -> Path:

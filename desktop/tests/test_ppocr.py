@@ -79,6 +79,24 @@ class PostProcessTests(unittest.TestCase):
         self.assertEqual(_drop_contained([big, small]), [big])
 
 
+class BoxPassthroughTests(unittest.TestCase):
+    def test_recognized_lines_carry_detector_boxes(self):
+        """The detector already returns original-image coordinates; keep them."""
+        engine = PPOCREngine(REPO_ROOT / "data" / "ocr" / "ppocr", threads=1)
+        engine._load = lambda: None  # noqa: SLF001 - unit-test seam
+        engine._det = object()  # noqa: SLF001
+        engine._rec = object()  # noqa: SLF001
+        engine._keys = ["a"]  # noqa: SLF001
+        engine._detect = lambda image: [Box(10, 20, 110, 60, 0.9)]  # noqa: SLF001
+        engine._recognize_line = lambda image, box: ("hello", 0.95)  # noqa: SLF001
+
+        lines = engine.recognize_image(Image.new("RGB", (200, 100), "white"))
+        self.assertEqual(len(lines), 1)
+        self.assertEqual(lines[0].words, "hello")
+        self.assertEqual(lines[0].box, (10, 20, 110, 60))
+        self.assertEqual((lines[0].box[2] - lines[0].box[0]), 100)
+
+
 class ConfigTests(unittest.TestCase):
     def test_local_engine_and_model_dir_defaults(self):
         with tempfile.TemporaryDirectory() as directory:

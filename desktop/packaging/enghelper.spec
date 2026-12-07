@@ -1,7 +1,11 @@
 %global debug_package %{nil}
+# Set by build_rpm.sh when data/phrases/*.json has been generated.  The phrase
+# index is an optional optimisation: without it OCR still works, it just has
+# no collocation candidates.
+%{!?with_phrases:%define with_phrases 0}
 
 Name:           enghelper
-Version:        1.1.0
+Version:        1.1.2
 Release:        1%{?dist}
 Summary:        Offline-first English study helper with AI translation and handwriting OCR
 License:        MIT
@@ -68,9 +72,15 @@ install -m 0644 enghelper/ui/enghelper.png %{buildroot}%{_datadir}/icons/hicolor
 gzip -9 -n -c packaging/enghelper.1 > %{buildroot}%{_mandir}/man1/enghelper.1.gz
 
 install -m 0644 data/ecdict.db %{buildroot}%{_datadir}/enghelper/ecdict.db
+install -m 0644 data/fuzzy.bin %{buildroot}%{_datadir}/enghelper/fuzzy.bin
 install -m 0644 data/ocr/ppocr/det.onnx data/ocr/ppocr/rec.onnx \
     data/ocr/ppocr/ppocr_keys.txt data/ocr/ppocr/meta.json \
     %{buildroot}%{_datadir}/enghelper/ocr/ppocr/
+%if %{with_phrases}
+install -d %{buildroot}%{_datadir}/enghelper/phrases
+install -m 0644 data/phrases/phrases.json data/phrases/lemmas.json \
+    %{buildroot}%{_datadir}/enghelper/phrases/
+%endif
 
 %post
 /usr/bin/gtk-update-icon-cache -q -t -f %{_datadir}/icons/hicolor 2>/dev/null || :
@@ -88,9 +98,17 @@ install -m 0644 data/ocr/ppocr/det.onnx data/ocr/ppocr/rec.onnx \
 %{_datadir}/icons/hicolor/256x256/apps/enghelper.png
 %{_mandir}/man1/enghelper.1.gz
 %{_datadir}/enghelper/ecdict.db
+%{_datadir}/enghelper/fuzzy.bin
 %{_datadir}/enghelper/ocr/ppocr
+%if %{with_phrases}
+%{_datadir}/enghelper/phrases
+%endif
 
 %changelog
+* Sat Dec 05 2026 EngHelper <enghelper@example.invalid> - 1.1.2-1
+- 桌面端支持错拼模糊查找
+* Fri Dec 04 2026 EngHelper <enghelper@example.invalid> - 1.1.1-1
+- 桌面端 OCR 词组识别
 * Thu Dec 03 2026 EngHelper <enghelper@example.invalid> - 1.1.0-1
 - 打卡日历显示「全部记住」的绿色标记
 * Wed Dec 02 2026 EngHelper <enghelper@example.invalid> - 1.0.11-1

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import re
 import sqlite3
@@ -9,6 +10,10 @@ import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Iterator
+
+from .fuzzy import FuzzyIndex, is_fuzzy_query, normalize_word
+
+logger = logging.getLogger(__name__)
 
 # Common function words that are rarely worth putting in a personal wordbook.
 STOPWORDS: frozenset[str] = frozenset(
@@ -225,6 +230,15 @@ def lemma_candidates(word: str) -> Iterator[str]:
             yield stem + "e"
 
 
+def _common_prefix(a: str, b: str, limit: int = 8) -> int:
+    count = 0
+    for left, right in zip(a, b):
+        if left != right or count >= limit:
+            break
+        count += 1
+    return count
+
+
 class DictDB:
     """Thread-safe, read-only ECDICT wrapper."""
 
@@ -243,6 +257,11 @@ class DictDB:
         self.count = self._scalar("SELECT count(*) FROM stardict")
         self._cache: dict[str, Entry | None] = {}
         self._cache_lock = threading.Lock()
+        self._fuzzy: FuzzyIndex | None = None
+        self._fuzzy_mtime: float = -1.0
+        self._fuzzy_error = ""
+        self._fuzzy_warned = False
+        self._fuzzy_lock = threading.Lock()
 
     # -- basics ----------------------------------------------------------
     def _scalar(self, sql: str, params: Iterable[object] = ()) -> int:
@@ -253,6 +272,8 @@ class DictDB:
     def close(self) -> None:
         with self._lock:
             self._conn.close()
+        self._fuzzy = None
+        self._cache.clear()
 
     def _row_to_entry(self, row: sqlite3.Row) -> Entry:
         data = {key: row[key] for key in row.keys()}
@@ -330,8 +351,126 @@ class DictDB:
     def lookup_many(self, words: Iterable[str]) -> list[Entry | None]:
         return [self.lookup(word) for word in words]
 
+    # -- fuzzy lookup ----------------------------------------------------
+    @property
+    def fuzzy_path(self) -> Path:
+        """``fuzzy.bin`` lives next to ``ecdict.db`` in every install layout."""
+        return self.path.with_name("fuzzy.bin")
+
+    def fuzzy_index(self) -> FuzzyIndex | None:
+        """Load the BK-tree lazily; ``None`` when it was never generated."""
+        path = self.fuzzy_path
+        try:
+            mtime = path.stat().st_mtime
+        except OSError:
+            self._fuzzy = None
+            self._fuzzy_error = "模糊索引未生成"
+            return None
+        with self._fuzzy_lock:
+            if self._fuzzy is not None and self._fuzzy_mtime == mtime:
+                return self._fuzzy
+            try:
+                index = FuzzyIndex.load(path)
+            except (OSError, ValueError) as exc:
+                self._fuzzy = None
+                self._fuzzy_mtime = mtime
+                self._fuzzy_error = str(exc)
+                if not self._fuzzy_warned:
+                    logger.warning("模糊索引不可用（%s）：%s", path, exc)
+                    self._fuzzy_warned = True
+                return None
+            self._fuzzy = index
+            self._fuzzy_mtime = mtime
+            self._fuzzy_error = ""
+            return index
+
+    def fuzzy_available(self) -> bool:
+        return self.fuzzy_index() is not None
+
+    @property
+    def fuzzy_error(self) -> str:
+        """Human readable reason for a missing/unreadable index."""
+        self.fuzzy_index()
+        return self._fuzzy_error
+
+    def fuzzy_search(
+        self,
+        query: str,
+        *,
+        limit: int = 20,
+        include_exact: bool = True,
+        wide: bool = False,
+    ) -> list[Entry]:
+        """Ranked approximate matches for ``query``.
+
+        One edit (plus adjacent transpositions) is the fast default.  ``wide``
+        retries with the index's full radius when that finds nothing, which is
+        what the explicit "模糊匹配" mode does.
+        """
+        key = normalize_word(query)
+        if not is_fuzzy_query(key):
+            return []
+        index = self.fuzzy_index()
+        if index is None:
+            return []
+        candidate_limit = max(120, min(limit * 6, 400))
+        hits = index.search(key, radius=1, limit=candidate_limit)
+        if not hits and wide:
+            hits = index.search(key, radius=index.radius, limit=candidate_limit)
+        if not hits:
+            return []
+        return self._rank_fuzzy(key, hits, limit, include_exact)
+
+    def fuzzy_suggest(self, query: str, limit: int = 6) -> list[Entry]:
+        """Spelling suggestions for a missed lookup (fast path only)."""
+        return self.fuzzy_search(query, limit=limit, include_exact=False)
+
+    def _rank_fuzzy(
+        self,
+        query: str,
+        hits: Iterable[tuple[int, str]],
+        limit: int,
+        include_exact: bool,
+    ) -> list[Entry]:
+        scored: list[tuple[float, int, int, str, Entry]] = []
+        seen: set[str] = set()
+        for distance, word in hits:
+            key = word.lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            if not include_exact and key == query:
+                continue
+            entry = self._exact(word)
+            if entry is None:
+                continue
+            rank = entry.frq or entry.bnc or 0
+            if rank <= 0:
+                rank_boost = 0.0
+            elif rank <= 1000:
+                rank_boost = 1.2
+            elif rank <= 3000:
+                rank_boost = 0.5
+            elif rank <= 8000:
+                rank_boost = 0.2
+            else:
+                rank_boost = 0.0
+            common = _common_prefix(query, key)
+            prefix_boost = 0.6 if common >= 4 else 0.3 if common >= 3 else 0.0
+            scored.append(
+                (
+                    distance - rank_boost - prefix_boost,
+                    rank or 10**9,
+                    len(entry.word),
+                    key,
+                    entry,
+                )
+            )
+        scored.sort(key=lambda item: item[:4])
+        return [item[4] for item in scored[:limit]]
+
     def search(self, query: str, *, mode: str = "prefix", limit: int = 100) -> list[Entry]:
-        """Search head words: ``exact`` | ``prefix`` | ``contains``."""
+        """Search head words: ``exact`` | ``prefix`` | ``contains`` | ``fuzzy``."""
         query = clean_query(query)
         if not query:
             return []
@@ -354,6 +493,8 @@ class DictDB:
         if mode == "exact" or " " in query:
             exact = self.lookup(query)
             return [exact] if exact else []
+        if mode == "fuzzy":
+            return self.fuzzy_search(query, limit=limit, wide=True)
         if not is_safe_query(query):
             return []
         if mode == "contains":

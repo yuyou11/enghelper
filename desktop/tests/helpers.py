@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent  # desktop/
 REPO_ROOT = ROOT.parent                        # repository root
 SERVER_DIR = REPO_ROOT / "server"
 DB_PATH = REPO_ROOT / "data" / "ecdict.db"
+FUZZY_PATH = REPO_ROOT / "data" / "fuzzy.bin"
 OCR_MODEL_DIR = REPO_ROOT / "data" / "ocr" / "ppocr"
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))

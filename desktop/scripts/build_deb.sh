@@ -18,6 +18,7 @@ BUILD="$DESKTOP/build/deb"
 STAGE="$BUILD/$PKG"
 DIST="$ROOT/dist"
 DB="$ROOT/data/ecdict.db"
+FUZZY="$ROOT/data/fuzzy.bin"
 
 [[ -f "$DB" ]] || { echo "缺少词典数据库：$DB" >&2; exit 1; }
 [[ -f "$DESKTOP/main.py" ]] || { echo "缺少 desktop/main.py" >&2; exit 1; }
@@ -50,6 +51,12 @@ install -m 0644 "$DESKTOP/packaging/enghelper.desktop" "$STAGE/usr/share/applica
 echo "==> dictionary (this may take a moment)"
 install -m 0644 "$DB" "$STAGE/usr/share/enghelper/ecdict.db"
 
+if [[ ! -f "$FUZZY" || "$FUZZY" -ot "$DB" ]]; then
+    echo "==> building fuzzy lookup index"
+    python3 "$ROOT/scripts/build_fuzzy_index.py"
+fi
+install -m 0644 "$FUZZY" "$STAGE/usr/share/enghelper/fuzzy.bin"
+
 MODEL_DIR="$ROOT/data/ocr/ppocr"
 if [[ -f "$MODEL_DIR/det.onnx" && -f "$MODEL_DIR/rec.onnx" && -f "$MODEL_DIR/ppocr_keys.txt" ]]; then
     echo "==> local handwriting model"
@@ -59,6 +66,20 @@ if [[ -f "$MODEL_DIR/det.onnx" && -f "$MODEL_DIR/rec.onnx" && -f "$MODEL_DIR/ppo
         "$STAGE/usr/share/enghelper/ocr/ppocr/"
 else
     echo "warning: local OCR model missing; the DEB will ship without handwriting recognition" >&2
+fi
+
+PHRASE_DIR="$ROOT/data/phrases"
+if [[ ! -f "$PHRASE_DIR/phrases.json" && -f "$ROOT/data/vault/phrases-extra.tsv" ]]; then
+    echo "==> generating phrase index"
+    python3 "$ROOT/scripts/build_phrase_index.py"
+fi
+if [[ -f "$PHRASE_DIR/phrases.json" && -f "$PHRASE_DIR/lemmas.json" ]]; then
+    echo "==> phrase index"
+    install -d "$STAGE/usr/share/enghelper/phrases"
+    install -m 0644 "$PHRASE_DIR/phrases.json" "$PHRASE_DIR/lemmas.json" \
+        "$STAGE/usr/share/enghelper/phrases/"
+else
+    echo "warning: phrase index missing; the DEB will ship without OCR phrase candidates" >&2
 fi
 
 echo "==> docs"

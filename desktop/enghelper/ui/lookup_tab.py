@@ -21,7 +21,7 @@ from PyQt6.QtWidgets import (
 
 from ..dictdb import Entry, brief, clean_query
 from .context import SOURCE_LOOKUP, AppContext
-from .widgets import ACCENT, HtmlView, entry_html, muted, show_error, status_label
+from .widgets import ACCENT, HtmlView, entry_html, html_escape, muted, show_error, status_label
 
 
 class LookupTab(QWidget):
@@ -41,7 +41,7 @@ class LookupTab(QWidget):
 
         title = QLabel("单词查询")
         title.setStyleSheet("font-size: 15pt; font-weight: 700; color: #111827;")
-        subtitle = muted("本地 ECDICT 词库，离线可用；查到单词后可直接加入当前词库。")
+        subtitle = muted("本地 ECDICT 词库，离线可用；支持前缀 / 包含 / 模糊匹配与中文释义查词。")
         layout.addWidget(title)
         layout.addWidget(subtitle)
 
@@ -53,6 +53,7 @@ class LookupTab(QWidget):
         self.mode_combo.addItem("前缀匹配", "prefix")
         self.mode_combo.addItem("精确匹配", "exact")
         self.mode_combo.addItem("包含匹配", "contains")
+        self.mode_combo.addItem("模糊匹配", "fuzzy")
         self.mode_combo.setMinimumWidth(110)
         self.search_btn = QPushButton("查询")
         self.search_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -113,6 +114,7 @@ class LookupTab(QWidget):
         self.search_edit.returnPressed.connect(self.search)
         self.results.currentRowChanged.connect(self._show_current)
         self.add_btn.clicked.connect(self.add_current)
+        self.detail.anchorClicked.connect(self._open_suggestion)
         self.mode_combo.currentIndexChanged.connect(lambda _: self.search())
         self.context.book_updated.connect(self._refresh_book_state)
         self.context.current_changed.connect(lambda _: self._refresh_book_state())
@@ -131,9 +133,24 @@ class LookupTab(QWidget):
             self.detail.show_placeholder("输入单词后按回车查询。")
             return
         mode = self.mode_combo.currentData() or "prefix"
+        db = self.context.dictdb()
+        if mode == "fuzzy" and not db.fuzzy_available():
+            self.results.clear()
+            self._current = None
+            self.add_btn.setEnabled(False)
+            reason = db.fuzzy_error or "模糊索引未生成"
+            self.detail.setHtml(
+                '<div style="font-size:12pt; color:#374151;">'
+                f"模糊查找需要 <code>data/fuzzy.bin</code>，当前不可用：{html_escape(reason)}。<br><br>"
+                "重新运行 <code>python3 scripts/install_ecdict_db.py</code>，"
+                "或执行 <code>python3 scripts/build_fuzzy_index.py</code> 生成索引后再试。"
+                "</div>"
+            )
+            self.status.setText("模糊索引不可用")
+            return
         QGuiApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
-            entries = self.context.dictdb().search(query, mode=mode, limit=120)
+            entries = db.search(query, mode=mode, limit=120)
         except FileNotFoundError as exc:
             show_error(self, "词典不可用", str(exc))
             return
@@ -147,13 +164,23 @@ class LookupTab(QWidget):
         if not entries:
             self._current = None
             self.add_btn.setEnabled(False)
-            suggestions = self._suggestions(query)
+            QGuiApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            try:
+                suggestions = self._suggestions(query)
+            finally:
+                QGuiApplication.restoreOverrideCursor()
+            if mode == "fuzzy":
+                message = f"没有找到与 <b>{html_escape(query)}</b> 相近的词。"
+                tip = "可以检查拼写，或切换为「包含匹配」按片段查找。"
+            else:
+                message = f"词典中没有找到 <b>{html_escape(query)}</b>。"
+                tip = "可以尝试缩短词形、切换为「包含匹配」，或直接用「模糊匹配」猜词。"
             hint = ""
             if suggestions:
-                hint = "<br><br><b>可能想找：</b>" + "、".join(suggestions)
+                links = "、".join(self._suggestion_link(word) for word in suggestions)
+                hint = f"<br><br><b>猜你想找：</b>{links}"
             self.detail.setHtml(
-                f'<div style="font-size:12pt; color:#374151;">词典中没有找到 <b>{query}</b>。'
-                "可以尝试缩短词形或切换为「包含匹配」。</div>" + hint
+                f'<div style="font-size:12pt; color:#374151;">{message}<br>{tip}</div>' + hint
             )
             self.status.setText("")
             return
@@ -163,6 +190,9 @@ class LookupTab(QWidget):
             item.setToolTip(brief(entry.translation, 120))
             self.results.addItem(item)
         self.results.setCurrentRow(0)
+        if mode == "fuzzy" and not re.search(r"[\u4e00-\u9fff]", query):
+            self.status.setText(f"找到 {len(entries)} 条结果 · 按相似度与常用度排序")
+            return
         ranked = mode != "exact" or bool(re.search(r"[\u4e00-\u9fff]", query))
         self.status.setText(
             f"找到 {len(entries)} 条结果" + (" · 按常用度排序" if ranked else "")
@@ -172,9 +202,23 @@ class LookupTab(QWidget):
         phonetic = f"  [{entry.phonetic}]" if entry.phonetic else ""
         return f"{entry.word}{phonetic}"
 
+    def _suggestion_link(self, word: str) -> str:
+        label = html_escape(word)
+        return f'<a href="{label}" style="color:{ACCENT}; text-decoration:none;">{label}</a>'
+
+    def _open_suggestion(self, url) -> None:
+        text = url.toString().strip()
+        if not text:
+            return
+        self.search_edit.setText(text)
+        self.search()
+
     def _suggestions(self, query: str) -> list[str]:
         try:
-            entries = self.context.dictdb().search(query[:4] or query, mode="prefix", limit=6)
+            db = self.context.dictdb()
+            entries = db.fuzzy_suggest(query, limit=6)
+            if not entries:
+                entries = db.search(query[:4] or query, mode="prefix", limit=6)
         except Exception:  # noqa: BLE001
             return []
         return [entry.word for entry in entries if entry.word.lower() != query.lower()]

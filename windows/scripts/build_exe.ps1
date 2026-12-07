@@ -35,12 +35,19 @@ if (-not (Test-Path $VenvPy)) {
     throw "missing $VenvPy - run: powershell -ExecutionPolicy Bypass -File windows\setup.ps1 -Dev"
 }
 
+$db = Join-Path $Root "data\ecdict.db"
+$fuzzy = Join-Path $Root "data\fuzzy.bin"
 if (-not $SkipDb) {
-    $db = Join-Path $Root "data\ecdict.db"
     if (-not (Test-Path $db)) {
         Write-Host "==> restoring data\ecdict.db"
         & $VenvPy (Join-Path $Root "scripts\install_ecdict_db.py")
         if ($LASTEXITCODE -ne 0) { throw "cannot restore the dictionary" }
+    }
+    if (-not (Test-Path $fuzzy) -or
+        (Get-Item $fuzzy).LastWriteTime -lt (Get-Item $db).LastWriteTime) {
+        Write-Host "==> generating data\fuzzy.bin"
+        & $VenvPy (Join-Path $Root "scripts\build_fuzzy_index.py")
+        if ($LASTEXITCODE -ne 0) { throw "cannot build the fuzzy lookup index" }
     }
 }
 

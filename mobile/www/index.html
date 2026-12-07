@@ -46,6 +46,7 @@
             <button class="chip active" data-mode="prefix">前缀</button>
             <button class="chip" data-mode="exact">精确</button>
             <button class="chip" data-mode="contains">包含</button>
+            <button class="chip" data-mode="fuzzy">模糊</button>
           </div>
         </div>
         </div>
@@ -175,6 +176,16 @@
           <span id="ocrLoadingText">正在识别…</span>
         </div>
         <div id="ocrResult" class="ocr-result">
+          <div id="ocrPhraseBlock" class="ocr-phrase-block" hidden>
+            <div class="row between output-head">
+              <h2 class="section-title">词组候选</h2>
+              <span id="ocrPhraseCount" class="hint"></span>
+            </div>
+            <div id="ocrPhrases" class="cand-list"></div>
+            <div class="row actions">
+              <button id="addOcrPhrases" class="btn primary grow">加入选中的词组</button>
+            </div>
+          </div>
           <div class="row between output-head">
             <h2 class="section-title">识别结果</h2>
             <span id="ocrCount" class="hint"></span>
@@ -188,6 +199,17 @@
           <div class="manual-row">
             <input id="manualWords" class="input grow" placeholder="识别不准？手动补词，空格/逗号分隔">
             <button id="addManual" class="btn">加入</button>
+          </div>
+        </div>
+
+        <div id="ocrFuzzyBlock" class="ocr-fuzzy-block" hidden>
+          <div class="row between output-head">
+            <h2 class="section-title">模糊匹配</h2>
+            <span id="ocrFuzzyCount" class="hint"></span>
+          </div>
+          <div id="ocrFuzzyList" class="cand-list"></div>
+          <div class="row actions">
+            <button id="addOcrFuzzy" class="btn primary grow">加入选中的匹配词</button>
           </div>
         </div>
       </div>
@@ -511,7 +533,7 @@
           <div class="card">
             <h2 class="section-title" id="aboutProductName">EngHelper</h2>
             <p class="card-sub">离线优先的英语学习工具</p>
-            <div class="about-row"><span>版本</span><b id="aboutVersion">2.2.0</b></div>
+            <div class="about-row"><span>版本</span><b id="aboutVersion">—</b></div>
             <div class="about-row"><span>离线词典</span><b id="aboutDict">51,512 词</b></div>
             <div class="about-row"><span>词典来源</span><b>ECDICT（MIT）</b></div>
             <div class="about-row"><span>数据位置</span><b>本机应用私有目录</b></div>

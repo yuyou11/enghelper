@@ -22,6 +22,19 @@
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 2px 6px rgba(15, 23, 42, 0.03);
   --shadow-md: 0 10px 30px rgba(15, 23, 42, 0.08);
   --safe-bottom: var(--nav-inset, env(safe-area-inset-bottom, 0px));
+
+  /* Motion hierarchy: the bigger the surface, the longer and softer the move.
+     instant -> press, fast -> state, base -> content, panel -> sheet/page,
+     page -> full-screen overlay. */
+  --motion-instant: 90ms;
+  --motion-fast: 150ms;
+  --motion-base: 220ms;
+  --motion-panel: 300ms;
+  --motion-page: 340ms;
+  --motion-progress: 420ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-emphasized: cubic-bezier(0.22, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.26, 0.64, 1);
 }
 
 * {
@@ -157,10 +170,11 @@ body {
   color: #64748b;
   display: grid;
   place-items: center;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard), transform var(--motion-instant) var(--ease-standard);
 }
 
 .icon-btn:active {
+  transform: scale(0.94);
   background: var(--accent-soft);
   color: var(--accent);
   border-color: var(--accent-border);
@@ -186,11 +200,11 @@ main {
   display: flex;
   flex-direction: column;
   min-height: 100%;
-  animation: fade 0.18s ease;
+  animation: tab-enter var(--motion-fast) var(--ease-standard);
 }
 
-@keyframes fade {
-  from { opacity: 0; transform: translateY(5px); }
+@keyframes tab-enter {
+  from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: none; }
 }
 
@@ -278,7 +292,7 @@ select,
   outline: none;
   appearance: none;
   -webkit-appearance: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard);
 }
 
 select {
@@ -390,8 +404,8 @@ select:focus,
   max-height: 60px;
   overflow: hidden;
   opacity: 1;
-  transition: max-height 0.3s cubic-bezier(0.22, 0.8, 0.2, 1),
-    margin-bottom 0.3s cubic-bezier(0.22, 0.8, 0.2, 1), opacity 0.18s ease;
+  transition: max-height var(--motion-base) var(--ease-emphasized),
+    margin-bottom var(--motion-base) var(--ease-emphasized), opacity var(--motion-fast) var(--ease-standard);
 }
 
 #tab-translate[data-translate="active"] .ai-row {
@@ -708,8 +722,8 @@ select:focus,
 .composer {
   padding: 10px 12px 12px;
   margin-bottom: 0;
-  transition: background-color 0.28s ease, border-color 0.28s ease,
-    box-shadow 0.28s ease;
+  transition: background-color var(--motion-base) var(--ease-standard), border-color var(--motion-base) var(--ease-standard),
+    box-shadow var(--motion-base) var(--ease-standard);
 }
 
 .segmented {
@@ -722,8 +736,8 @@ select:focus,
   max-height: 40px;
   overflow: hidden;
   opacity: 1;
-  transition: max-height 0.3s cubic-bezier(0.22, 0.8, 0.2, 1),
-    opacity 0.18s ease;
+  transition: max-height var(--motion-base) var(--ease-emphasized),
+    opacity var(--motion-fast) var(--ease-standard);
 }
 
 #tab-translate[data-translate="active"] .segmented {
@@ -742,7 +756,7 @@ select:focus,
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 500;
-  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  transition: background var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard);
 }
 
 .segmented .chip.active {
@@ -767,9 +781,9 @@ select:focus,
   line-height: 1.7;
   color: var(--text);
   overflow-y: auto;
-  transition: height 0.3s cubic-bezier(0.22, 0.8, 0.2, 1),
-    min-height 0.3s cubic-bezier(0.22, 0.8, 0.2, 1),
-    padding 0.3s cubic-bezier(0.22, 0.8, 0.2, 1);
+  transition: height var(--motion-base) var(--ease-emphasized),
+    min-height var(--motion-base) var(--ease-emphasized),
+    padding var(--motion-base) var(--ease-emphasized);
 }
 
 #tab-translate[data-translate="active"] .composer-input {
@@ -807,7 +821,8 @@ select:focus,
   margin-top: 10px;
   opacity: 0;
   transform: translateY(10px);
-  transition: opacity 0.2s ease, transform 0.28s cubic-bezier(0.22, 0.8, 0.2, 1);
+  transition: opacity var(--motion-fast) var(--ease-standard),
+    transform var(--motion-base) var(--ease-emphasized);
 }
 
 .translate-content.is-open {
@@ -854,7 +869,7 @@ select:focus,
 }
 
 .translate-content.is-result .translate-card {
-  animation: translate-card-in 0.3s cubic-bezier(0.22, 0.8, 0.2, 1) both;
+  animation: translate-card-in var(--motion-base) var(--ease-emphasized) both;
 }
 
 .translate-content.is-result .translate-card:nth-child(2) {
@@ -862,7 +877,7 @@ select:focus,
 }
 
 @keyframes translate-card-in {
-  from { opacity: 0; transform: translateY(10px); }
+  from { opacity: 0; transform: translateY(14px) scale(0.995); }
   to { opacity: 1; transform: none; }
 }
 
@@ -961,8 +976,8 @@ select:focus,
   text-overflow: ellipsis;
   max-height: 90px;
   opacity: 1;
-  transition: max-height 0.3s cubic-bezier(0.22, 0.8, 0.2, 1),
-    opacity 0.18s ease, margin 0.3s cubic-bezier(0.22, 0.8, 0.2, 1);
+  transition: max-height var(--motion-base) var(--ease-emphasized),
+    opacity var(--motion-fast) var(--ease-standard), margin var(--motion-base) var(--ease-emphasized);
 }
 
 .lookup-greeting .greeting-name {
@@ -1003,7 +1018,7 @@ select:focus,
   width: 100%;
   margin: 0;
   padding: 11px;
-  transition: background-color 0.28s ease, border-color 0.28s ease, box-shadow 0.28s ease;
+  transition: background-color var(--motion-base) var(--ease-standard), border-color var(--motion-base) var(--ease-standard), box-shadow var(--motion-base) var(--ease-standard);
 }
 
 /* Idle: only the input and mode chips float on the background. */
@@ -1022,8 +1037,8 @@ select:focus,
   height: 40px;
   background: #f8fafd;
   border-color: var(--line);
-  transition: height 0.28s cubic-bezier(0.22, 0.8, 0.2, 1),
-    background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: height var(--motion-base) var(--ease-emphasized),
+    background-color var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard);
 }
 
 .searchbar .input:focus {
@@ -1034,8 +1049,8 @@ select:focus,
   height: 40px;
   min-width: 66px;
   padding: 0 14px;
-  transition: height 0.28s cubic-bezier(0.22, 0.8, 0.2, 1),
-    background 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
+  transition: height var(--motion-base) var(--ease-emphasized),
+    background var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard), transform var(--motion-instant) var(--ease-standard);
 }
 
 #tab-lookup[data-lookup="idle"] .searchbar .input,
@@ -1055,8 +1070,8 @@ select:focus,
   max-height: 44px;
   overflow: hidden;
   opacity: 1;
-  transition: max-height 0.3s cubic-bezier(0.22, 0.8, 0.2, 1),
-    opacity 0.18s ease, margin-top 0.3s cubic-bezier(0.22, 0.8, 0.2, 1);
+  transition: max-height var(--motion-base) var(--ease-emphasized),
+    opacity var(--motion-fast) var(--ease-standard), margin-top var(--motion-base) var(--ease-emphasized);
 }
 
 /* Active: the mode chips fold away and the card gets its outline back. */
@@ -1075,7 +1090,7 @@ select:focus,
   padding: 4px 12px;
   font-size: 12px;
   font-family: inherit;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition: background var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard);
 }
 
 .chip.active {
@@ -1098,7 +1113,8 @@ select:focus,
   box-shadow: var(--shadow-sm);
   opacity: 0;
   transform: translateY(10px);
-  transition: opacity 0.2s ease, transform 0.28s cubic-bezier(0.22, 0.8, 0.2, 1);
+  transition: opacity var(--motion-fast) var(--ease-standard),
+    transform var(--motion-base) var(--ease-emphasized);
 }
 
 .lookup-content.is-open {
@@ -1158,6 +1174,21 @@ select:focus,
   padding: 30px 10px;
 }
 
+/* A one-line miss message above fuzzy suggestions needs less breathing room. */
+#lookupResults > .empty-block.is-compact {
+  padding: 22px 10px 10px;
+}
+
+/* "猜你想找" / "相近词" label between the miss message and the rows. */
+#lookupResults > .suggest-title {
+  flex: 0 0 auto;
+  margin: 14px 2px 2px;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.2px;
+  color: var(--muted);
+}
+
 #lookupResults > .empty-block:only-child {
   flex: 1 1 auto;
 }
@@ -1174,7 +1205,7 @@ select:focus,
   font-family: inherit;
   white-space: nowrap;
   min-height: 40px;
-  transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
+  transition: transform var(--motion-instant) var(--ease-standard), background var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard);
 }
 
 .btn:active {
@@ -1430,7 +1461,7 @@ select:focus,
   float: right;
   color: #c3cdd9;
   font-size: 11px;
-  transition: transform 0.18s ease;
+  transition: transform var(--motion-fast) var(--ease-standard);
 }
 
 .ai-advanced[open] summary::after {
@@ -1444,21 +1475,21 @@ select:focus,
 /* Only fade/translate vertically.  A horizontal slide moves both the left
    and right edges of every card, which looks like the card is changing width. */
 @keyframes settings-enter {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translateY(14px) scale(0.996); }
+  to { opacity: 1; transform: none; }
 }
 
 @keyframes settings-back-enter {
-  from { opacity: 0; transform: translateY(-4px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: none; }
 }
 
 #settingsDetail.settings-enter {
-  animation: settings-enter 0.24s cubic-bezier(0.22, 0.8, 0.2, 1);
+  animation: settings-enter var(--motion-page) var(--ease-emphasized);
 }
 
 #settingsHome.settings-back-enter {
-  animation: settings-back-enter 0.24s cubic-bezier(0.22, 0.8, 0.2, 1);
+  animation: settings-back-enter var(--motion-panel) var(--ease-emphasized);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1648,7 +1679,7 @@ select:focus,
   display: flex;
   align-items: center;
   gap: 9px;
-  transition: background 0.15s ease;
+  transition: background var(--motion-fast) var(--ease-standard);
 }
 
 .word-item:active,
@@ -1697,6 +1728,35 @@ select:focus,
   gap: 6px;
 }
 
+.ocr-phrase-block {
+  margin: 0 0 18px;
+}
+
+.cand-core {
+  margin-left: 7px;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: #475569;
+  background: #eef2f7;
+  border-radius: 6px;
+  padding: 0 6px;
+  font-weight: 500;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+
+.cand-tag {
+  margin-left: 7px;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: #1d4ed8;
+  background: var(--accent-soft);
+  border-radius: 6px;
+  padding: 0 6px;
+  font-weight: 500;
+  vertical-align: 1px;
+}
+
 .tag {
   font-size: 10.5px;
   line-height: 1.45;
@@ -1731,7 +1791,7 @@ select:focus,
   display: grid;
   place-items: center;
   flex: none;
-  transition: background 0.15s ease;
+  transition: background var(--motion-fast) var(--ease-standard);
 }
 
 .add-btn:active {
@@ -1867,14 +1927,105 @@ select:focus,
   color: var(--green);
 }
 
+/* OCR simple-substitution corrections keep the "新词" label but turn amber. */
+.cand-status.new.corrected {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.cand-status.unresolved {
+  background: #f1f5f9;
+  color: #94a3b8;
+}
+
+/* Fuzzy match block sits below 识别结果 as a peer list. */
+.ocr-fuzzy-block {
+  margin-top: 22px;
+}
+
+.ocr-fuzzy-cand {
+  align-items: stretch;
+}
+
+.ocr-fuzzy-main {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ocr-fuzzy-main:disabled {
+  cursor: default;
+}
+
+.ocr-fuzzy-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 5px;
+  flex: none;
+  max-width: 38%;
+}
+
+.ocr-fuzzy-original {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+/* Candidate picker inside the global bottom sheet. */
+.fuzzy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 52vh;
+  margin-top: 12px;
+  overflow-y: auto;
+}
+
+.fuzzy-option {
+  align-items: flex-start;
+}
+
+.fuzzy-option-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.fuzzy-option-main b {
+  font-size: 14px;
+}
+
+.fuzzy-option-main small {
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
 /* ---------- OCR ---------- */
 .thumbs {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
   margin: 10px 0 12px;
-  transition: margin 0.3s cubic-bezier(0.22, 0.8, 0.2, 1),
-    gap 0.3s cubic-bezier(0.22, 0.8, 0.2, 1);
+  transition: margin var(--motion-base) var(--ease-emphasized),
+    gap var(--motion-base) var(--ease-emphasized);
 }
 
 .thumb {
@@ -1885,8 +2036,9 @@ select:focus,
   overflow: hidden;
   background: #eef2f8;
   border: 1px solid var(--line);
-  transition: width 0.3s cubic-bezier(0.22, 0.8, 0.2, 1),
-    height 0.3s cubic-bezier(0.22, 0.8, 0.2, 1), border-radius 0.3s ease;
+  transition: width var(--motion-base) var(--ease-emphasized),
+    height var(--motion-base) var(--ease-emphasized),
+    border-radius var(--motion-base) var(--ease-standard);
 }
 
 .thumb img {
@@ -1949,7 +2101,7 @@ select:focus,
 .ocr-composer {
   margin-bottom: 0;
   padding: 10px 12px 12px;
-  transition: padding 0.3s cubic-bezier(0.22, 0.8, 0.2, 1);
+  transition: padding var(--motion-base) var(--ease-emphasized);
 }
 
 #tab-ocr[data-ocr="active"] .ocr-composer {
@@ -1959,8 +2111,8 @@ select:focus,
 .ocr-collapse {
   overflow: hidden;
   opacity: 1;
-  transition: max-height 0.3s cubic-bezier(0.22, 0.8, 0.2, 1),
-    opacity 0.18s ease, margin 0.3s cubic-bezier(0.22, 0.8, 0.2, 1);
+  transition: max-height var(--motion-base) var(--ease-emphasized),
+    opacity var(--motion-fast) var(--ease-standard), margin var(--motion-base) var(--ease-emphasized);
 }
 
 .ocr-top {
@@ -2058,7 +2210,15 @@ select:focus,
 }
 
 #startOcr {
-  margin-bottom: 8px;
+  /* .ocr-collapse only leaves 8px under the button before it clips, so the
+     default 16px-blur primary shadow was cut into a visible rectangle.  This
+     glow (3px offset + 10px blur = 13px) fades out inside the 12px gap. */
+  margin-bottom: 12px;
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.2);
+}
+
+#startOcr:disabled {
+  box-shadow: none;
 }
 
 #ocrStatus {
@@ -2072,7 +2232,8 @@ select:focus,
   margin-top: 10px;
   opacity: 0;
   transform: translateY(10px);
-  transition: opacity 0.2s ease, transform 0.28s cubic-bezier(0.22, 0.8, 0.2, 1);
+  transition: opacity var(--motion-fast) var(--ease-standard),
+    transform var(--motion-base) var(--ease-emphasized);
 }
 
 .ocr-content.is-open {
@@ -2154,11 +2315,11 @@ select:focus,
 }
 
 #libraryDetail.library-enter {
-  animation: settings-enter 0.24s cubic-bezier(0.22, 0.8, 0.2, 1);
+  animation: settings-enter var(--motion-page) var(--ease-emphasized);
 }
 
 #libraryShelf.library-back-enter {
-  animation: settings-back-enter 0.24s cubic-bezier(0.22, 0.8, 0.2, 1);
+  animation: settings-back-enter var(--motion-panel) var(--ease-emphasized);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2235,20 +2396,16 @@ body.shelf-dragging {
     repeating-radial-gradient(circle at 18% 112%, rgba(147, 197, 253, 0.26) 0 1.4px, rgba(147, 197, 253, 0) 1.4px 23px),
     repeating-radial-gradient(circle at 88% -8%, rgba(191, 219, 254, 0.3) 0 1.4px, rgba(191, 219, 254, 0) 1.4px 30px),
     linear-gradient(145deg, #f8fbff 0%, #eaf3ff 55%, #e3efff 100%);
-  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.06);
+  box-shadow: inset 0 0 0 2px rgba(37, 99, 235, 0.45), 0 3px 10px rgba(37, 99, 235, 0.08);
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
   touch-action: manipulation;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition: transform var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard);
 }
 
 .shelf-card:active {
   transform: scale(0.985);
-}
-
-.shelf-card.is-current {
-  box-shadow: inset 0 0 0 2px rgba(37, 99, 235, 0.45), 0 3px 10px rgba(37, 99, 235, 0.08);
 }
 
 .shelf-card-name {
@@ -2322,7 +2479,7 @@ body.shelf-dragging {
   display: grid;
   place-items: center;
   box-shadow: 0 10px 24px rgba(37, 99, 235, 0.42);
-  transition: transform 0.1s ease;
+  transition: transform var(--motion-instant) var(--ease-standard);
 }
 
 .shelf-edit-exit[hidden] {
@@ -2624,7 +2781,7 @@ body.shelf-dragging {
   background: rgba(15, 23, 42, 0.42);
   z-index: 40;
   opacity: 1;
-  transition: opacity 0.2s ease;
+  transition: opacity var(--motion-base) var(--ease-standard);
   backdrop-filter: blur(2px);
 }
 
@@ -2655,7 +2812,7 @@ body.sheet-over-overlay .backdrop {
   max-height: 84vh;
   overflow-y: auto;
   transform: translateY(0);
-  transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: transform var(--motion-panel) var(--ease-emphasized);
   max-width: 760px;
   margin: 0 auto;
   box-shadow: 0 -12px 40px rgba(15, 23, 42, 0.18);
@@ -2739,7 +2896,7 @@ body.sheet-over-overlay .backdrop {
   padding: 2px 0 1px;
   font-family: inherit;
   font-size: 10.5px;
-  transition: color 0.15s ease;
+  transition: color var(--motion-fast) var(--ease-standard);
 }
 
 .nav-btn svg {
@@ -2748,7 +2905,12 @@ body.sheet-over-overlay .backdrop {
   padding: 4px;
   border-radius: 11px;
   box-sizing: content-box;
-  transition: background 0.15s ease;
+  transition: background var(--motion-fast) var(--ease-standard),
+    transform var(--motion-instant) var(--ease-standard);
+}
+
+.nav-btn:active svg {
+  transform: scale(0.9);
 }
 
 .nav-btn.active {
@@ -2765,7 +2927,7 @@ body.sheet-over-overlay .backdrop {
   position: fixed;
   left: 50%;
   bottom: calc(76px + var(--safe-bottom));
-  transform: translate(-50%, 12px);
+  transform: translate(-50%, 12px) scale(0.98);
   background: rgba(15, 23, 42, 0.92);
   color: #fff;
   font-size: 13.5px;
@@ -2775,13 +2937,14 @@ body.sheet-over-overlay .backdrop {
   text-align: center;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.18s ease, transform 0.18s ease;
+  transition: opacity var(--motion-fast) var(--ease-standard),
+    transform var(--motion-base) var(--ease-emphasized);
   z-index: 60;
 }
 
 .toast.show {
   opacity: 1;
-  transform: translate(-50%, 0);
+  transform: translate(-50%, 0) scale(1);
 }
 
 /* ---------- misc ---------- */
@@ -3191,8 +3354,17 @@ body.recite-open {
 /* The overlay is a page of its own: it opens with the same fade + small rise
    as a tab or a settings detail page.  The month switch inside the check-in
    calendar is the only horizontal slide. */
-.recite-overlay.page-enter {
-  animation: fade 0.18s ease;
+/* A full-screen page switches its background instantly (cross-fading an
+   opaque layer ghosts the page underneath); only the chrome fades and the
+   content rises. */
+.recite-overlay.page-enter .recite-topbar,
+.recite-overlay.page-enter .recite-progress {
+  animation: chrome-fade var(--motion-fast) var(--ease-standard) both;
+}
+
+@keyframes chrome-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .recite-progress {
@@ -3208,7 +3380,7 @@ body.recite-open {
   width: 0;
   height: 100%;
   background: linear-gradient(90deg, #2563eb, #22c55e);
-  transition: width 0.28s ease;
+  transition: width var(--motion-progress) var(--ease-standard);
 }
 
 .recite-topbar {
@@ -3310,7 +3482,7 @@ body.recite-open {
   text-align: left;
   font-family: inherit;
   box-shadow: 0 10px 26px rgba(37, 99, 235, 0.08);
-  transition: transform 0.08s ease, border-color 0.15s ease;
+  transition: transform var(--motion-instant) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard);
 }
 
 .recite-mode:active {
@@ -3385,11 +3557,18 @@ body.recite-open {
   word-break: break-word;
 }
 
-.recite-prompt.word {
+/* The check-in card must not reuse the generic .word/.translation classes:
+   those are single-line list styles (nowrap + ellipsis, 2-line clamp) and
+   clipped multi-word phrases such as "look forward to". */
+.recite-prompt.recite-word {
   font-size: 44px;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
 }
 
-.recite-prompt.translation {
+.recite-prompt.recite-translation {
   max-height: 38vh;
   overflow-y: auto;
   padding-right: 4px;
@@ -3397,16 +3576,18 @@ body.recite-open {
   line-height: 1.6;
   font-weight: 650;
   white-space: pre-wrap;
+  display: block;
+  -webkit-line-clamp: unset;
 }
 
 .recite-answer {
   border-top: 1px dashed #cbd5e1;
   padding-top: 18px;
-  animation: recite-in 0.2s ease;
+  animation: recite-in var(--motion-base) var(--ease-emphasized);
 }
 
 @keyframes recite-in {
-  from { opacity: 0; transform: translateY(6px); }
+  from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: none; }
 }
 
@@ -3418,10 +3599,12 @@ body.recite-open {
   word-break: break-word;
 }
 
-.recite-answer-word.translation {
+.recite-answer-word.recite-translation {
   font-size: 22px;
   font-weight: 650;
   line-height: 1.55;
+  display: block;
+  -webkit-line-clamp: unset;
 }
 
 .recite-prompt-phon {
@@ -3496,7 +3679,7 @@ body.recite-open {
   font-family: inherit;
   font-size: 17px;
   font-weight: 700;
-  transition: transform 0.08s ease, background 0.15s ease;
+  transition: transform var(--motion-instant) var(--ease-standard), background var(--motion-fast) var(--ease-standard);
 }
 
 .recite-action:active {
@@ -3565,6 +3748,21 @@ body.recite-open {
   border-radius: 16px;
   background: #fff;
   box-shadow: 0 8px 20px rgba(15, 23, 42, 0.04);
+  animation: stat-rise var(--motion-panel) var(--ease-emphasized) both;
+}
+
+/* The result cards land one after another, so the summary reads as a small
+   celebration instead of a single block appearing at once. */
+.recite-stats > div:nth-child(2) { animation-delay: 60ms; }
+.recite-stats > div:nth-child(3) { animation-delay: 120ms; }
+
+.checkin-end h2 {
+  animation: stat-rise var(--motion-panel) var(--ease-spring) both;
+}
+
+@keyframes stat-rise {
+  from { opacity: 0; transform: translateY(10px) scale(0.96); }
+  to { opacity: 1; transform: none; }
 }
 
 .recite-stats b {
@@ -3592,11 +3790,11 @@ body.recite-open {
 /* The round summary is a page of its own and enters with the same fade+rise
    the rest of the app uses; nothing here slides or bounces. */
 .recite-end {
-  animation: recite-page-in 0.2s ease both;
+  animation: recite-page-in var(--motion-panel) var(--ease-emphasized) both;
 }
 
 @keyframes recite-page-in {
-  from { opacity: 0; transform: translateY(6px); }
+  from { opacity: 0; transform: translateY(10px) scale(0.994); }
   to { opacity: 1; transform: none; }
 }
 
@@ -3640,7 +3838,7 @@ body.recite-open {
 
 .recite-start,
 .recite-end {
-  animation: recite-page-in 0.2s ease both;
+  animation: recite-page-in var(--motion-panel) var(--ease-emphasized) both;
 }
 
 .recite-review {
@@ -3692,7 +3890,7 @@ body.recite-open {
 [data-wrong-word] {
   cursor: pointer;
   border-radius: 10px;
-  transition: background 0.15s ease;
+  transition: background var(--motion-fast) var(--ease-standard);
 }
 
 [data-wrong-word]:hover,
@@ -4002,7 +4200,7 @@ body.settings-books .settings-page[data-settings-body="books"][hidden] {
   inset: 0;
   border-radius: 999px;
   background: #d1d5db;
-  transition: background 0.18s ease;
+  transition: background var(--motion-fast) var(--ease-standard);
 }
 .ocr-switch-track::after {
   content: "";
@@ -4014,7 +4212,7 @@ body.settings-books .settings-page[data-settings-body="books"][hidden] {
   border-radius: 50%;
   background: #ffffff;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
-  transition: transform 0.18s ease;
+  transition: transform var(--motion-fast) var(--ease-standard);
 }
 .ocr-switch input:checked + .ocr-switch-track {
   background: var(--accent);
@@ -4291,7 +4489,7 @@ body.settings-books .settings-page[data-settings-body="books"][hidden] {
   color: var(--text);
   font-family: inherit;
   text-align: left;
-  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color var(--motion-fast) var(--ease-standard), background var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard);
 }
 
 /* A check mark makes it obvious that several lists can be selected at once. */
@@ -4311,7 +4509,7 @@ body.settings-books .settings-page[data-settings-body="books"][hidden] {
   line-height: 1;
   opacity: 0;
   transform: scale(0.55);
-  transition: opacity 0.15s ease, transform 0.15s ease;
+  transition: opacity var(--motion-fast) var(--ease-standard), transform var(--motion-fast) var(--ease-standard);
 }
 
 .exam-pick b {
@@ -4363,7 +4561,7 @@ body.settings-books .settings-page[data-settings-body="books"][hidden] {
   font-weight: 700;
   letter-spacing: 0.4px;
   box-shadow: 0 10px 22px rgba(37, 99, 235, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.28);
-  transition: transform 0.1s ease;
+  transition: transform var(--motion-instant) var(--ease-standard);
 }
 
 .checkin-fab:active {
@@ -4442,7 +4640,14 @@ body.library-edit .checkin-fab {
   text-align: left;
   scroll-snap-align: center;
   box-shadow: 0 6px 16px rgba(15, 23, 42, 0.04);
-  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color var(--motion-fast) var(--ease-standard),
+    background var(--motion-fast) var(--ease-standard),
+    box-shadow var(--motion-fast) var(--ease-standard),
+    transform var(--motion-instant) var(--ease-standard);
+}
+
+.checkin-book:active {
+  transform: scale(0.985);
 }
 
 .checkin-book-name {
@@ -4528,7 +4733,7 @@ body.library-edit .checkin-fab {
 .checkin-stage {
   position: relative;
   overflow: hidden;
-  transition: height 0.26s cubic-bezier(0.22, 0.8, 0.2, 1);
+  transition: height var(--motion-panel) var(--ease-emphasized);
 }
 
 .checkin-pane {
@@ -4546,19 +4751,19 @@ body.library-edit .checkin-fab {
 }
 
 .checkin-pane.checkin-in-right {
-  animation: checkin-in-right 0.26s cubic-bezier(0.22, 0.8, 0.2, 1) both;
+  animation: checkin-in-right var(--motion-panel) var(--ease-emphasized) both;
 }
 
 .checkin-pane.checkin-in-left {
-  animation: checkin-in-left 0.26s cubic-bezier(0.22, 0.8, 0.2, 1) both;
+  animation: checkin-in-left var(--motion-panel) var(--ease-emphasized) both;
 }
 
 .checkin-pane.checkin-out-left {
-  animation: checkin-out-left 0.26s cubic-bezier(0.22, 0.8, 0.2, 1) both;
+  animation: checkin-out-left var(--motion-panel) var(--ease-emphasized) both;
 }
 
 .checkin-pane.checkin-out-right {
-  animation: checkin-out-right 0.26s cubic-bezier(0.22, 0.8, 0.2, 1) both;
+  animation: checkin-out-right var(--motion-panel) var(--ease-emphasized) both;
 }
 
 @keyframes checkin-in-right {
@@ -4748,7 +4953,7 @@ html.variant-teacher .checkin-fab {
 }
 
 .checkin-cell.is-tracked .checkin-dot {
-  transition: transform 0.16s ease;
+  transition: transform var(--motion-fast) var(--ease-standard);
 }
 
 .checkin-cell.is-tracked:hover .checkin-dot,
@@ -4839,8 +5044,17 @@ body.attrs-open {
   display: none;
 }
 
-.attrs-overlay.page-enter {
-  animation: fade 0.18s ease;
+.attrs-overlay.page-enter .attrs-topbar {
+  animation: chrome-fade var(--motion-fast) var(--ease-standard) both;
+}
+
+.attrs-overlay.page-enter .attrs-body {
+  animation: overlay-content-enter var(--motion-panel) var(--ease-emphasized) both;
+}
+
+@keyframes overlay-content-enter {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
 }
 
 .attrs-topbar {
@@ -5111,4 +5325,22 @@ body.attrs-open {
   font-size: 11.5px;
   line-height: 1.45;
   color: var(--muted);
+}
+
+
+/* ---------- reduced motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-instant: 1ms;
+    --motion-fast: 1ms;
+    --motion-base: 1ms;
+    --motion-panel: 1ms;
+    --motion-page: 1ms;
+    --motion-progress: 1ms;
+  }
+
+  .translate-content.is-result .translate-card:nth-child(2),
+  .recite-stats > div {
+    animation-delay: 0ms !important;
+  }
 }

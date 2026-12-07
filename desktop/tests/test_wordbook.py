@@ -43,6 +43,26 @@ class WordbookStoreTests(unittest.TestCase):
         self.assertEqual(len(self.book), 1)
         self.assertEqual(self.book.entries[0].translation, "放弃")
 
+    def test_multiword_phrases_are_ordinary_entries(self):
+        """OCR phrase candidates ("give up") sync/export like single words."""
+        self.book.add(WordEntry(word="give up", translation="放弃", source="手写识别"))
+        self.book.add(WordEntry(word="Pay Attention TO", translation="注意"))
+        self.book.add(WordEntry(word="give up", translation="重复"))
+        self.assertTrue(self.book.has("give up"))
+        self.assertTrue(self.book.has("pay attention to"))
+        self.assertEqual(len(self.book), 2)
+        self.assertEqual(self.book.get_entry("GIVE UP").translation, "放弃")
+        self.assertEqual([entry.word for entry in self.book.filter("give up")], ["give up"])
+        self.assertEqual(len(self.book.filter("attention")), 1)
+        self.assertEqual(len(self.book.filter("注意")), 1)
+
+        self.book.save()
+        reloaded = self.store.get("测试词库")
+        self.assertEqual(
+            sorted(entry.word for entry in reloaded.entries),
+            ["Pay Attention TO", "give up"],
+        )
+
     def test_add_many_reports_skipped(self):
         added, skipped = self.book.add_many(
             [WordEntry(word="apple"), WordEntry(word="banana"), WordEntry(word="Apple")]

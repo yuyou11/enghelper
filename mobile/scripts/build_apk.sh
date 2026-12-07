@@ -82,6 +82,36 @@ if [[ ! -f "$ROOT/mobile/www/dict/meta.json" ]]; then
     python3 "$MOBILE/scripts/build_mobile_dict.py"
 fi
 
+FUZZY_INDEX="$ROOT/mobile/www/fuzzy.bin"
+FUZZY_NEEDED=0
+[[ -f "$FUZZY_INDEX" ]] || FUZZY_NEEDED=1
+if [[ "$FUZZY_NEEDED" == "0" ]]; then
+    if find "$ROOT/mobile/www/dict" -name '*.json' -newer "$FUZZY_INDEX" -print -quit | grep -q .; then
+        FUZZY_NEEDED=1
+    fi
+    if [[ "$MOBILE/scripts/build_fuzzy_index.py" -nt "$FUZZY_INDEX" ]]; then
+        FUZZY_NEEDED=1
+    fi
+fi
+if [[ "$FUZZY_NEEDED" == "1" ]]; then
+    echo "==> 生成模糊匹配索引"
+    python3 "$MOBILE/scripts/build_fuzzy_index.py"
+fi
+
+if [[ -f "$ROOT/data/vault/phrases-extra.tsv" ]]; then
+    echo "==> 生成 OCR 词组匹配索引"
+    python3 "$ROOT/scripts/build_phrase_index.py"
+elif [[ ! -f "$ROOT/data/phrases/phrases.json" ]]; then
+    echo "提示：未生成 OCR 词组索引（缺 data/vault/phrases-extra.tsv），本次 APK 不含词组候选" >&2
+fi
+
+# 词组索引是共享生成物（data/phrases）；APK 的 assets 只包含 mobile/www，
+# 所以打包前复制进去（与桌面端读同一份文件）。
+if [[ -f "$ROOT/data/phrases/phrases.json" ]]; then
+    echo "==> 复制词组索引到 mobile/www"
+    cp "$ROOT/data/phrases/phrases.json" "$ROOT/data/phrases/lemmas.json" "$ROOT/mobile/www/"
+fi
+
 if [[ ! -f "$ORT_CACHE/classes.jar" ]]; then
     echo "==> fetching onnxruntime-android $ORT_VERSION"
     mkdir -p "$ROOT/mobile/.cache" "$ORT_CACHE"

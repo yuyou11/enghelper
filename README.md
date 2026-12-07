@@ -7,10 +7,10 @@
 界面用 PyQt6 写成，词库和配置保存在本地；手写识别默认用本地模型离线完成，只有 AI、账号、同步和可选的云端 OCR 才联网。
 
 ```
-单词查询   本地 77 万词条 ECDICT，支持词形还原、前缀/包含匹配、中文释义反查
+单词查询   本地 77 万词条 ECDICT，支持词形还原、前缀/包含匹配、错拼模糊匹配、中文释义反查
 AI 翻译    DeepSeek / OpenCode Go / 任意 OpenAI 兼容服务，英→中 / 中→英，
            译文 + 学习要点 + 句中生词（中译英时从译文提取）
-手写建库    本地 PP-OCRv6_tiny 模型离线识别照片 → 拆出英文单词 → 匹配释义 → 勾选入库
+手写建库    本地 PP-OCRv6_tiny 模型离线识别照片 → 拆出英文单词和常见词组 → 勾选入库
            （可选百度云端 OCR，默认关闭）
 单词库      多词库切换、搜索、掌握标记、备注、导出单个 JSON / CSV、导入分享文件
 词表导出    识别结果或整个词库 → 标准词形（原形）→ Word / Excel / TXT
@@ -31,7 +31,7 @@ AI 翻译    DeepSeek / OpenCode Go / 任意 OpenAI 兼容服务，英→中 / �
 
 ```bash
 cd /home/shark/Documents/Projects/enghelper
-python3 scripts/install_ecdict_db.py     # 首次拉取：恢复 771,045 条的 data/ecdict.db
+python3 scripts/install_ecdict_db.py     # 首次拉取：恢复 771,045 条的 data/ecdict.db，并生成模糊索引
 .venv/bin/python desktop/main.py        # 已建好的运行环境（含 numpy + onnxruntime）
 ```
 
@@ -49,7 +49,7 @@ uv pip install --python .venv/bin/python \
 或者安装 DEB（推荐给普通用户）：
 
 ```bash
-sudo apt install ./dist/enghelper_1.1.0_all.deb
+sudo apt install ./dist/enghelper_1.1.2_all.deb
 enghelper
 ```
 
@@ -100,7 +100,8 @@ DEB 安装后的位置：
 
 输入英文按回车；支持：
 
-- 前缀匹配（默认）、精确匹配、包含匹配
+- 前缀匹配（默认）、精确匹配、包含匹配、模糊匹配
+- 拼错也能查：选「模糊匹配」，或用其他模式查不到时点「猜你想找」里的候选词
 - 直接输入中文反查，例如 `放弃`
 - 词形自动回退：`running` → `run`、`studies` → `study`、`better` → `good`
 - 点「加入当前词库」收藏；已在词库的单词按钮会自动禁用并显示绿色徽标
@@ -123,13 +124,18 @@ DEB 安装后的位置：
 2. 识别引擎默认是「本地 PP-OCRv6（离线）」；在设置里启用云端 OCR 后，
    这里才会多出百度的手写 / 印刷体选项。
 3. 点「开始识别」：本地引擎对每张照片做二值化 → 连通域切行 → 倾角校正 →
-   ONNX 推理 → CTC 解码 → 拆英文单词 → 去重 → 批量匹配 ECDICT。
-4. 结果表里「新词」默认勾选，「已在词库」和「未收录」不可勾选；点「加入当前词库」。
+   ONNX 推理 → CTC 解码 → 拆英文单词 → 去重 → 批量匹配 ECDICT；同时按识别行的
+   坐标做分栏/跨行判定，匹配 `give up`、`pay attention to` 这类词组。
+4. 上方「词组候选」和下方「单词候选」里「新词」默认勾选，「已在词库」和「未收录」
+   不可勾选；分别用「加入选中的词组」「加入当前词库」入库。
 5. 识别不准时，用底部「补充单词」直接手输，逗号/空格分隔即可查词并入库。
 6. 点「生成词表」把识别结果转成标准词形（`running → run`、`studies → study`，重复合并），
    可选词性、中文释义、打乱顺序，再导出 Word / Excel / TXT。
 
 说明：
+
+- 词组候选来自 `data/phrases/`（`scripts/build_phrase_index.py` 生成，手机端共用）；
+  缺少该目录时只是不显示词组候选，不影响单词识别和启动。
 
 - 本地模型随软件提供（`data/ocr/ppocr/`：det 1.7 MB + rec 4.3 MB，ONNX Runtime CPU 推理），
   不联网、不消耗额度；一张四个单词的笔记照片约 0.3 秒。
@@ -241,7 +247,8 @@ DEB 安装后的位置：
 - **查词**：`sqlite3` 只读连接 + `word`（NOCASE）/`sw` 索引；精确 → 去标点模糊键 → 后缀规则
   （`-ies/-ed/-ing/-ly/...`，含双写辅音与补 `e`）逐级回退；中文反查走 `translation LIKE`，
   再按「义项位置 + 词频」打分（输入「历史」时 `history` 排第一）；英文前缀/包含匹配也按常用度排序，
-  精确词形始终置顶。
+  精确词形始终置顶。拼写建议走 `data/fuzzy.bin` 里的 BK-tree（编辑距离 1 + 相邻换位，
+  「模糊匹配」模式在无结果时再放宽到 2），结果按距离、词频分档和公共前缀排序。
 - **OCR**：`/oauth/2.0/token` 取 token → `/rest/2.0/ocr/v1/{handwriting|accurate_basic|general_basic}`；
   token 失效（110/111）自动换新重试一次；错误码映射为中文。
 - **AI**：统一 OpenAI Chat Completions 协议；OpenCode Go 使用
@@ -346,8 +353,8 @@ OCR 截图使用本地 PP-OCRv6 模型（不联网）；跑测试需要 `.venv` 
 
 ## 手机版（Android APK）
 
-- 安装包：`dist/EngHelper-2.3.1.apk`（约 37 MB，Android 10+），已用自签名密钥签名；
-  教师版 `dist/EngHelper-Teacher-2.3.1.apk` 去掉打卡功能，独立包名，可与普通版同时安装。
+- 安装包：`dist/EngHelper-2.4.0.apk`（约 37 MB，Android 10+），已用自签名密钥签名；
+  教师版 `dist/EngHelper-Teacher-2.4.0.apk` 去掉打卡功能，独立包名，可与普通版同时安装。
   体积主要来自内置的 PP-OCRv6_tiny 模型（6 MB）与 ONNX Runtime（arm64-v8a / x86_64）。
 - 界面：原生 WebView 承载单页 UI，底部四个标签（查词 / AI 翻译 / 识别 / 词库）＋ 设置。
 - 查词页两种状态：还没输入时搜索框和三个匹配按钮浮在屏幕中央、不显示卡片轮廓；查询后模式按钮收起、搜索框滑到顶部，下方淡入结果卡片；再点顶部搜索框可滑回中央。
@@ -416,7 +423,7 @@ python3 scripts/release.py build mobile --variant both  # 学生版 + 教师版�
 
 ```bash
 bash desktop/scripts/build_deb.sh
-sudo apt install ./dist/enghelper_1.1.0_all.deb
+sudo apt install ./dist/enghelper_1.1.2_all.deb
 ```
 
 打包脚本会把词典放到 `/usr/share/enghelper/ecdict.db`，把 `main.py` 与 `enghelper/`
@@ -444,4 +451,7 @@ sudo apt install ./dist/enghelper_1.1.0_all.deb
 ## 数据与许可
 
 词典数据来自 [ECDICT](https://github.com/skywind3000/ECDICT)（MIT），四六级分级说明见 `DATA.md`。
+手机端词组层（实验，默认关闭）来自 English Vocabulary Vault（CC BY-NC-SA 4.0）与
+[Akiyama-sama/english-phrases](https://github.com/Akiyama-sama/english-phrases)（CC BY-SA 4.0，上游 2ndLA/english-phrases），
+详见 `DATA.md` 的「手机端词组层」。
 PP-OCRv6_tiny 模型来自 [PaddlePaddle](https://hf-mirror.com/PaddlePaddle/PP-OCRv6_tiny_det_onnx)（Apache-2.0）；百度 OCR、DeepSeek、OpenCode Go 的使用须遵守各自服务条款。

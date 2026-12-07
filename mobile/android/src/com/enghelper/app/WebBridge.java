@@ -64,6 +64,22 @@ public class WebBridge {
         }
     }
 
+    /** Binary asset as base64; used by the fuzzy BK-tree index (fuzzy.bin). */
+    @JavascriptInterface
+    public String readAssetBase64(String path) {
+        try (InputStream input = activity.getAssets().open(path)) {
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            byte[] buffer = new byte[16 * 1024];
+            int read;
+            while ((read = input.read(buffer)) != -1) {
+                output.write(buffer, 0, read);
+            }
+            return Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP);
+        } catch (Exception error) {
+            throw new RuntimeException("无法读取内置资源：" + path);
+        }
+    }
+
     private static final long DATA_READ_LIMIT = 64L * 1024 * 1024;
 
     private File dataFile() {
@@ -143,10 +159,76 @@ public class WebBridge {
         }
     }
 
+    // -- auxiliary stores -------------------------------------------------
+    /* The sync fingerprint snapshot and the cloud-dictionary cache are large
+       and change independently of the wordbooks; they live in their own files
+       so a one-word edit does not rewrite megabytes of state. */
+    private File auxFile(String name) {
+        String safe = name == null ? "" : name.replaceAll("[^A-Za-z0-9_-]", "");
+        if (safe.isEmpty() || safe.length() > 40) {
+            throw new IllegalArgumentException("aux name must be 1-40 [A-Za-z0-9_-]");
+        }
+        return new File(activity.getFilesDir(), "aux-" + safe + ".json");
+    }
+
+    @JavascriptInterface
+    public String loadAux(String name) {
+        File file = auxFile(name);
+        if (!file.exists()) {
+            return "";
+        }
+        try (InputStream input = new FileInputStream(file)) {
+            return readAll(input, DATA_READ_LIMIT);
+        } catch (Exception error) {
+            Log.w(TAG, "loadAux failed: " + name, error);
+            return "";
+        }
+    }
+
+    @JavascriptInterface
+    public boolean saveAux(String name, String json) {
+        File file;
+        try {
+            file = auxFile(name);
+        } catch (IllegalArgumentException error) {
+            Log.w(TAG, "saveAux rejected", error);
+            return false;
+        }
+        File temporary = new File(file.getParentFile(), file.getName() + ".tmp");
+        try (FileOutputStream output = new FileOutputStream(temporary)) {
+            output.write(json == null ? new byte[0] : json.getBytes(StandardCharsets.UTF_8));
+            output.getFD().sync();
+        } catch (Exception error) {
+            Log.w(TAG, "saveAux failed: " + name, error);
+            return false;
+        }
+        if (temporary.renameTo(file)) {
+            return true;
+        }
+        try {
+            copyFile(temporary, file);
+            temporary.delete();
+            return true;
+        } catch (Exception error) {
+            Log.w(TAG, "saveAux rename failed: " + name, error);
+            temporary.delete();
+            return false;
+        }
+    }
+
     /** Delete the state file, its backup and any temp file. */
     @JavascriptInterface
     public boolean resetData() {
         boolean ok = true;
+        File[] aux = activity.getFilesDir().listFiles((dir, name) ->
+                name.startsWith("aux-") && name.endsWith(".json"));
+        if (aux != null) {
+            for (File file : aux) {
+                if (!file.delete()) {
+                    Log.w(TAG, "cannot delete " + file.getName());
+                }
+            }
+        }
         for (String name : new String[]{"enghelper.json", "enghelper.json.bak", "enghelper.json.tmp"}) {
             File file = new File(activity.getFilesDir(), name);
             if (file.exists() && !file.delete()) {
@@ -165,6 +247,17 @@ public class WebBridge {
         }
         try {
             copyFile(backup, dataFile());
+            // The snapshot/cache describe the state that was just replaced;
+            // keeping them would make the next sync diff lie.
+            File[] aux = activity.getFilesDir().listFiles((dir, name) ->
+                    name.startsWith("aux-") && name.endsWith(".json"));
+            if (aux != null) {
+                for (File file : aux) {
+                    if (!file.delete()) {
+                        Log.w(TAG, "cannot delete " + file.getName());
+                    }
+                }
+            }
             return true;
         } catch (Exception error) {
             Log.w(TAG, "restoreBackup failed", error);
@@ -187,6 +280,18 @@ public class WebBridge {
     @JavascriptInterface
     public String platform() {
         return "android";
+    }
+
+    /** The installed APK's versionName, so the About page never goes stale. */
+    @JavascriptInterface
+    public String appVersion() {
+        try {
+            return activity.getPackageManager()
+                    .getPackageInfo(activity.getPackageName(), 0).versionName;
+        } catch (Exception error) {
+            Log.w(TAG, "cannot read versionName", error);
+            return "";
+        }
     }
 
     // -- HTTP -------------------------------------------------------------

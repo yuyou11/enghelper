@@ -1,3 +1,15 @@
+enghelper (1.1.2) unstable; urgency=medium
+
+  * 桌面端支持错拼模糊查找
+
+ -- EngHelper <enghelper@example.com>  Sat, 05 Dec 2026 22:12:04 +0800
+
+enghelper (1.1.1) unstable; urgency=medium
+
+  * 桌面端 OCR 词组识别
+
+ -- EngHelper <enghelper@example.com>  Fri, 04 Dec 2026 13:00:37 +0800
+
 enghelper (1.1.0) unstable; urgency=medium
 
   * 打卡日历显示「全部记住」的绿色标记

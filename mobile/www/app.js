@@ -5,7 +5,17 @@
  */
 "use strict";
 
-const APP_VERSION = "2.2.2";
+const APP_VERSION = (() => {
+  try {
+    if (window.Bridge && typeof Bridge.appVersion === "function") {
+      const version = String(Bridge.appVersion() || "").trim();
+      if (version) return version;
+    }
+  } catch (error) {
+    /* fall through to the preview label */
+  }
+  return "开发预览";
+})();
 /* Build variant, set by variant.js (scripts/build_apk.sh swaps it when
    packaging the teacher edition). */
 const PRODUCT_VARIANT = String(window.ENGHELPER_VARIANT || "student").toLowerCase();
@@ -168,11 +178,16 @@ const SYSTEM_PROMPT_ZH2EN = [
 ].join("\n");
 
 /* ------------------------------------------------------------------ state */
+const STATE_VERSION = 2;
+const AUX_SNAPSHOT = "sync-snapshot";
+const AUX_DICT = "dict-cache";
+
 const state = {
-  version: 1,
+  version: STATE_VERSION,
   settings: clone(DEFAULT_SETTINGS),
   books: [],
   current: "",
+  currentId: "",
   account: null,
   session: null,
   sync: clone(DEFAULT_SYNC),
@@ -185,6 +200,9 @@ const state = {
 
 const translateCandidates = [];
 const ocrCandidates = [];
+const ocrPhrases = [];
+const ocrFuzzy = [];
+const ocrLines = [];
 const ocrImages = [];
 /* Bumped on every add / remove / re-crop so the recognition summary can tell
    whether it still describes the current set of images. */
@@ -736,6 +754,14 @@ async function boot() {
   renderCandidates("ocr");
   switchTab("lookup");
   hideBootScreen();
+  // The fuzzy index is only needed on a miss; load it while the UI is idle so
+  // the first typo does not wait for the asset.
+  const warmFuzzy = () => { void Fuzzy.ensure(); };
+  if (typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(warmFuzzy, { timeout: 3000 });
+  } else {
+    setTimeout(warmFuzzy, 1800);
+  }
   renderCloudDictInfo();
   if (CloudDict.available() && !CloudDict.isPreview()) {
     setTimeout(() => { void CloudDict.sync(); }, 1200);
@@ -782,6 +808,20 @@ async function loadState() {
     // overwrite the user's file.  boot() offers restore/reset instead.
     throw new Error("读取本地数据失败：" + ((error && error.message) || error));
   }
+
+  auxAvailable = typeof Bridge.loadAux === "function" && typeof Bridge.saveAux === "function";
+  let auxSnapshot = "";
+  let auxDict = "";
+  if (auxAvailable) {
+    try {
+      auxSnapshot = String((await Bridge.loadAux(AUX_SNAPSHOT)) || "");
+      auxDict = String((await Bridge.loadAux(AUX_DICT)) || "");
+    } catch (error) {
+      console.warn("aux state load failed", error);
+      auxAvailable = false;
+    }
+  }
+
   if (raw) {
     let parsed = null;
     try {
@@ -791,10 +831,12 @@ async function loadState() {
       throw new Error("本地数据文件已损坏，应用已停止写入以避免覆盖。");
     }
     if (parsed && typeof parsed === "object") {
+        migrateState(parsed);
         state.books = Array.isArray(parsed.books)
           ? parsed.books.filter((book) => book && typeof book === "object")
           : [];
         state.current = typeof parsed.current === "string" ? parsed.current : "";
+        state.currentId = typeof parsed.currentId === "string" ? parsed.currentId : "";
         state.settings = mergeSettings(parsed.settings);
         state.account = parsed.account && (parsed.account.username || parsed.account.nickname)
           ? parsed.account : null;
@@ -811,16 +853,15 @@ async function loadState() {
         }
     }
   }
-  if (!state.books.length) {
-    state.books.push(createBook("默认词库"));
-    state.current = state.books[0].name;
-  }
+  if (!state.books.length) state.books.push(createBook("默认词库"));
   state.books = state.books.filter((book) => book && typeof book === "object");
+  const seenBookIds = new Set();
   for (const book of state.books) {
     if (typeof book.name !== "string" || !book.name.trim()) book.name = "未命名词库";
     if (!Array.isArray(book.entries)) book.entries = [];
     book.entries = book.entries.filter((entry) => entry && typeof entry === "object");
-    if (!book.id) book.id = randomId();
+    if (!book.id || seenBookIds.has(book.id)) book.id = randomId();
+    seenBookIds.add(book.id);
     if (!book.created_at) book.created_at = now();
     if (!book.updated_at) book.updated_at = now();
     for (const entry of book.entries) {
@@ -828,17 +869,77 @@ async function loadState() {
       entry.added_at = normalizeStamp(entry.added_at) || now();
       entry.updated_at = normalizeStamp(entry.updated_at) || entry.added_at;
     }
-    book.entries = book.entries.filter((entry) => entry.word);
+    book.entries = dedupeBookEntries(book.entries);
   }
   if (!state.books.length) state.books.push(createBook("默认词库"));
   if (!state.sync.deviceId) state.sync.deviceId = randomId();
-  if (!state.sync.snapshot || typeof state.sync.snapshot !== "object") state.sync.snapshot = {};
-  if (!state.books.some((book) => book.name === state.current)) {
-    state.current = state.books[0].name;
+
+  // Snapshot and cloud-dictionary cache live in their own files; fall back to
+  // the legacy copies inside the main state and let the next persist migrate.
+  if (auxSnapshot) {
+    try {
+      const parsedSnapshot = JSON.parse(auxSnapshot);
+      if (parsedSnapshot && typeof parsedSnapshot === "object") state.sync.snapshot = parsedSnapshot;
+    } catch (error) {
+      console.warn("aux snapshot invalid", error);
+    }
   }
+  if (!state.sync.snapshot || typeof state.sync.snapshot !== "object") state.sync.snapshot = {};
+  if (auxDict) {
+    try {
+      const parsedDict = JSON.parse(auxDict);
+      if (parsedDict && typeof parsedDict === "object") state.dict = normalizeDictState(parsedDict);
+    } catch (error) {
+      console.warn("aux dict invalid", error);
+    }
+  }
+
+  const chosen = state.books.find((book) => book.id === state.currentId) ||
+    state.books.find((book) => book.name === state.current) ||
+    state.books[0];
+  setCurrentBook(chosen);
+  state.version = STATE_VERSION;
   persist();
 }
 
+/* v1 -> v2: the current wordbook is identified by id (``current`` was a name),
+   entries are deduplicated by lower-case word, and the sync snapshot plus the
+   cloud-dictionary cache move to auxiliary files. */
+function migrateState(parsed) {
+  const version = Number(parsed.version) || 1;
+  if (version < 2) {
+    parsed.currentId = "";
+  }
+  parsed.version = STATE_VERSION;
+  return parsed;
+}
+
+function dedupeBookEntries(entries) {
+  const byKey = new Map();
+  for (const entry of entries) {
+    if (!entry || typeof entry !== "object") continue;
+    const key = String(entry.word || "").trim().toLowerCase();
+    if (!key) continue;
+    const previous = byKey.get(key);
+    if (!previous) {
+      byKey.set(key, entry);
+      continue;
+    }
+    // Keep the newer copy; ties keep the first one so ordering stays stable.
+    if (String(entry.updated_at || "") > String(previous.updated_at || "")) {
+      byKey.set(key, entry);
+    }
+  }
+  return Array.from(byKey.values());
+}
+
+let auxAvailable = true;
+let auxBroken = false;
+let lastSavedMain = null;
+let lastSavedSnapshot = null;
+let lastSavedDict = null;
+let saveInFlight = false;
+let saveAgain = false;
 let saveFailureAt = 0;
 
 function handleSaveFailure(error) {
@@ -848,31 +949,119 @@ function handleSaveFailure(error) {
   toast("保存失败：请检查手机存储空间，稍后会自动重试", 4000);
 }
 
+function mainStateJson() {
+  if (!auxAvailable || auxBroken) return JSON.stringify(state);
+  const payload = Object.assign({}, state, { dict: undefined });
+  const sync = Object.assign({}, state.sync);
+  delete sync.snapshot;
+  payload.sync = sync;
+  return JSON.stringify(payload);
+}
+
+async function saveAuxState() {
+  if (!auxAvailable) return;
+  const snapshot = JSON.stringify(state.sync.snapshot || {});
+  if (snapshot !== lastSavedSnapshot) {
+    const ok = await Bridge.saveAux(AUX_SNAPSHOT, snapshot);
+    if (ok === false) throw new Error("saveAux(snapshot) returned false");
+    lastSavedSnapshot = snapshot;
+  }
+  const dict = JSON.stringify(state.dict || {});
+  if (dict !== lastSavedDict) {
+    const ok = await Bridge.saveAux(AUX_DICT, dict);
+    if (ok === false) throw new Error("saveAux(dict) returned false");
+    lastSavedDict = dict;
+  }
+}
+
+async function saveStateNow() {
+  if (saveInFlight) {
+    saveAgain = true;
+    return;
+  }
+  saveInFlight = true;
+  try {
+    const main = mainStateJson();
+    if (main !== lastSavedMain) {
+      const ok = await Bridge.saveData(main);
+      if (ok === false) throw new Error("saveData returned false");
+      lastSavedMain = main;
+    }
+    if (!auxBroken) {
+      try {
+        await saveAuxState();
+      } catch (error) {
+        // Keep the snapshot/cache in the main file rather than silently losing
+        // them when auxiliary writes are unavailable.
+        auxBroken = true;
+        lastSavedMain = null;
+        saveAgain = true;
+        handleSaveFailure(error);
+      }
+    }
+  } catch (error) {
+    handleSaveFailure(error);
+  } finally {
+    saveInFlight = false;
+    if (saveAgain) {
+      saveAgain = false;
+      saveStateNow();
+    }
+  }
+}
+
 /* ``skipSyncUpload`` is for writes made by the sync engine itself: the pull
    just applied the server state and the push just uploaded it, so scheduling
    another upload here would make every cycle re-trigger the next one. */
 function persist(skipSyncUpload = false) {
   if (!skipSyncUpload) scheduleSyncUpload();
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(async () => {
-    try {
-      const ok = await Bridge.saveData(JSON.stringify(state));
-      if (ok === false) handleSaveFailure(new Error("saveData returned false"));
-    } catch (error) {
-      handleSaveFailure(error);
-    }
-  }, 120);
+  saveTimer = setTimeout(() => { void saveStateNow(); }, 120);
 }
 
-/* Synchronous best-effort flush for pagehide/background. */
+/* Best-effort flush for pagehide/background.  The Android bridge writes
+   synchronously, so call it directly instead of waiting on a microtask that
+   the page may never run. */
 function flushPersist() {
   clearTimeout(saveTimer);
   try {
-    const result = Bridge.saveData(JSON.stringify(state));
-    if (result && typeof result.then === "function") {
-      result.then((ok) => { if (ok === false) handleSaveFailure(new Error("saveData returned false")); });
-    } else if (result === false) {
-      handleSaveFailure(new Error("saveData returned false"));
+    const main = mainStateJson();
+    if (main !== lastSavedMain) {
+      const result = Bridge.saveData(main);
+      if (result && typeof result.then === "function") {
+        result.then((ok) => {
+          if (ok === false) handleSaveFailure(new Error("saveData returned false"));
+          else lastSavedMain = main;
+        });
+      } else if (result === false) {
+        handleSaveFailure(new Error("saveData returned false"));
+      } else {
+        lastSavedMain = main;
+      }
+    }
+    if (auxAvailable && !auxBroken) {
+      const snapshot = JSON.stringify(state.sync.snapshot || {});
+      if (snapshot !== lastSavedSnapshot) {
+        const result = Bridge.saveAux(AUX_SNAPSHOT, snapshot);
+        if (result && typeof result.then === "function") {
+          result.then((ok) => { if (ok !== false) lastSavedSnapshot = snapshot; });
+        } else if (result === false) {
+          auxBroken = true;
+        } else {
+          lastSavedSnapshot = snapshot;
+        }
+      }
+      const dict = JSON.stringify(state.dict || {});
+      if (dict !== lastSavedDict) {
+        const result = Bridge.saveAux(AUX_DICT, dict);
+        if (result && typeof result.then === "function") {
+          result.then((ok) => { if (ok !== false) lastSavedDict = dict; });
+        } else if (result === false) {
+          auxBroken = true;
+        } else {
+          lastSavedDict = dict;
+        }
+      }
     }
   } catch (error) {
     handleSaveFailure(error);
@@ -911,6 +1100,13 @@ function switchTab(name) {
 window.__handleBack = function () {
   if (!$("#bookAttrs").classList.contains("hidden")) {
     closeBookAttrs();
+    return true;
+  }
+  // A word detail card opened from the round review sits above the recite
+  // overlay (sheet z-index 300 vs overlay 200); back must close the card and
+  // leave the review page underneath untouched.
+  if (!sheetHidden() && document.body.classList.contains("sheet-over-overlay")) {
+    closeSheet();
     return true;
   }
   if (Recite.open) {
@@ -1564,6 +1760,225 @@ const Dict = {
   },
 };
 
+/* ------------------------------------------------------------- fuzzy lookup */
+/* BK-tree over the shipped headwords, built by mobile/scripts/build_fuzzy_index.py
+   and loaded lazily from fuzzy.bin on the first miss.  Radius 2 catches common
+   typos; a frequency + prefix boost keeps "receive" above rare near-misses. */
+function commonPrefixLength(a, b) {
+  let index = 0;
+  const max = Math.min(a.length, b.length, 8);
+  while (index < max && a.charCodeAt(index) === b.charCodeAt(index)) index += 1;
+  return index;
+}
+
+const Fuzzy = {
+  words: null,
+  edgeStart: null,
+  edgeCount: null,
+  edgeChild: null,
+  edgeDist: null,
+  maxRadius: 2,
+  loading: null,
+  failed: false,
+  stack: null,
+  levA: null,
+  levB: null,
+
+  async ensure() {
+    if (this.words) return true;
+    if (this.failed) return false;
+    if (this.loading) return this.loading;
+    this.loading = this.load()
+      .catch((error) => {
+        this.failed = true;
+        console.warn("fuzzy index unavailable:", (error && error.message) || error);
+        return false;
+      })
+      .finally(() => { this.loading = null; });
+    return this.loading;
+  },
+
+  async load() {
+    if (!Bridge.readAssetBase64) return false;
+    const base64 = await Bridge.readAssetBase64("fuzzy.bin");
+    if (!base64) return false;
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) {
+      bytes[index] = binary.charCodeAt(index);
+    }
+    if (bytes.length < 16 || String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]) !== "EFZ1") {
+      return false;
+    }
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const version = bytes[4];
+    if (version !== 1) return false;
+    this.maxRadius = bytes[5] || 2;
+    const count = view.getUint32(8, true);
+    const wordBytes = view.getUint32(12, true);
+    if (count < 2 || 16 + wordBytes > bytes.length) return false;
+
+    let pos = 16;
+    const blob = bytes.subarray(pos, pos + wordBytes);
+    pos += wordBytes;
+    const words = new TextDecoder("utf-8").decode(blob).split("\0");
+    if (words.length && words[words.length - 1] === "") words.pop();
+    if (words.length !== count) return false;
+
+    const edgeStart = new Uint32Array(count);
+    for (let index = 0; index < count; index += 1) {
+      edgeStart[index] = bytes[pos] | (bytes[pos + 1] << 8) | (bytes[pos + 2] << 16);
+      pos += 3;
+    }
+    const edgeCount = new Uint16Array(count);
+    for (let index = 0; index < count; index += 1) {
+      edgeCount[index] = view.getUint16(pos, true);
+      pos += 2;
+    }
+    const edges = count - 1;
+    if (pos + edges * 4 > bytes.length) return false;
+    const edgeChild = new Uint32Array(edges);
+    for (let index = 0; index < edges; index += 1) {
+      edgeChild[index] = bytes[pos] | (bytes[pos + 1] << 8) | (bytes[pos + 2] << 16);
+      pos += 3;
+    }
+    const edgeDist = new Uint8Array(edges);
+    for (let index = 0; index < edges; index += 1) {
+      edgeDist[index] = bytes[pos];
+      pos += 1;
+    }
+
+    this.words = words;
+    this.edgeStart = edgeStart;
+    this.edgeCount = edgeCount;
+    this.edgeChild = edgeChild;
+    this.edgeDist = edgeDist;
+    this.stack = new Uint32Array(count);
+    return true;
+  },
+
+  distance(a, b) {
+    const la = a.length;
+    const lb = b.length;
+    if (!la) return lb;
+    if (!lb) return la;
+    const size = lb + 1;
+    if (!this.levA || this.levA.length < size) {
+      this.levA = new Int32Array(Math.max(size, 64));
+      this.levB = new Int32Array(Math.max(size, 64));
+    }
+    let prev = this.levA;
+    let cur = this.levB;
+    for (let j = 0; j <= lb; j += 1) prev[j] = j;
+    for (let i = 1; i <= la; i += 1) {
+      cur[0] = i;
+      const ca = a.charCodeAt(i - 1);
+      for (let j = 1; j <= lb; j += 1) {
+        const cost = ca === b.charCodeAt(j - 1) ? 0 : 1;
+        const replace = prev[j - 1] + cost;
+        const remove = prev[j] + 1;
+        const insert = cur[j - 1] + 1;
+        let best = replace < remove ? replace : remove;
+        if (insert < best) best = insert;
+        cur[j] = best;
+      }
+      const swap = prev; prev = cur; cur = swap;
+    }
+    this.levA = prev;
+    this.levB = cur;
+    return prev[lb];
+  },
+
+  /* Raw candidates: {word, distance} within maxRadius of the query. */
+  search(query, maxRadius) {
+    if (!this.words) return [];
+    const q = String(query || "").toLowerCase();
+    if (q.length < 3 || q.length > 32) return [];
+    const radius = Math.min(Math.max(Number(maxRadius) || this.maxRadius, 1), this.maxRadius);
+    const stack = this.stack;
+    let top = 0;
+    stack[top++] = 0;
+    const hits = [];
+    while (top) {
+      const node = stack[--top];
+      const d = this.distance(q, this.words[node]);
+      if (d <= radius) hits.push({ word: this.words[node], distance: d });
+      if (hits.length >= 400) break;
+      const low = d - radius;
+      const high = d + radius;
+      const start = this.edgeStart[node];
+      const end = start + this.edgeCount[node];
+      for (let edge = start; edge < end; edge += 1) {
+        const edgeDistance = this.edgeDist[edge];
+        if (edgeDistance >= low && edgeDistance <= high && top < stack.length) {
+          stack[top++] = this.edgeChild[edge];
+        }
+      }
+    }
+    return hits;
+  },
+
+  /* Ranked candidates with both the dictionary entry and the edit distance. */
+  async matches(raw, limit = 30, options = {}) {
+    const includeExact = options.includeExact === true;
+    if (!(await this.ensure())) return [];
+    const query = cleanWord(raw).toLowerCase();
+    if (!/^[a-z][a-z' \-]*$/.test(query) || query.length < 3 || query.length > 32) return [];
+    // Two edits over a 3-4 letter word covers most of the dictionary; keep
+    // short lookup suggestions at one edit.  OCR recovery passes radius: 2
+    // explicitly because the spec is "r=2 or nothing".
+    const defaultRadius = query.length <= 4 ? 1 : this.maxRadius;
+    const radius = Math.min(Math.max(Number(options.radius) || defaultRadius, 1), this.maxRadius);
+    const hits = this.search(query, radius);
+    if (!hits.length) return [];
+    hits.sort((a, b) => a.distance - b.distance || a.word.localeCompare(b.word));
+    const candidates = limit > 80 ? hits : hits.slice(0, 80);
+    const entries = await Promise.all(candidates.map((hit) => Dict.lookup(hit.word)));
+    const scored = [];
+    candidates.forEach((hit, index) => {
+      const entry = entries[index];
+      if (!entry) return;
+      const word = String(entry.word || "");
+      if (!word) return;
+      if (!includeExact && word.toLowerCase() === query) return;
+      const rank = Number(entry.rank) || 0;
+      // A common word two edits away usually beats a rare word one edit away:
+      // "recieve" should offer "receive" before "relieve".
+      const rankBoost = rank > 0
+        ? (rank <= 1000 ? 1.2 : rank <= 3000 ? 0.5 : rank <= 8000 ? 0.2 : 0)
+        : 0;
+      const common = commonPrefixLength(query, word.toLowerCase());
+      const prefixBoost = common >= 4 ? 0.6 : common >= 3 ? 0.3 : 0;
+      scored.push({
+        entry,
+        distance: hit.distance,
+        score: hit.distance - rankBoost - prefixBoost,
+        rank: rank || Number.MAX_SAFE_INTEGER,
+      });
+    });
+    scored.sort((a, b) =>
+      a.score - b.score ||
+      a.rank - b.rank ||
+      a.entry.word.length - b.entry.word.length ||
+      a.entry.word.localeCompare(b.entry.word));
+    const seen = new Set();
+    const result = [];
+    for (const item of scored) {
+      const key = item.entry.word.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      result.push(item);
+      if (result.length >= limit) break;
+    }
+    return result;
+  },
+
+  async suggest(raw, limit = 6, options = {}) {
+    const matches = await this.matches(raw, limit, options);
+    return matches.map((item) => item.entry);
+  },
+};
+
 function normalize(item, matched, source) {
   const exchange = item.e || "";
   const lemmaMatch = /(?:^|\/)0:([^/]+)/.exec(exchange);
@@ -1689,31 +2104,73 @@ function createBook(name) {
 }
 
 function currentBook() {
+  if (state.currentId) {
+    const byId = state.books.find((book) => book.id === state.currentId);
+    if (byId) return byId;
+  }
   return state.books.find((book) => book.name === state.current) || state.books[0] || null;
+}
+
+function setCurrentBook(book) {
+  state.currentId = book ? String(book.id || "") : "";
+  state.current = book ? String(book.name || "") : "";
+}
+
+function isCurrentBook(book) {
+  if (!book) return false;
+  const current = currentBook();
+  return Boolean(current && current.id === book.id);
+}
+
+/* Word lookup used to scan every entry, which is O(n) on the OCR candidate
+   screen and while adding a list.  The index is a WeakMap keyed by the book
+   object, so it never reaches JSON and is dropped with the book.  It is
+   rebuilt lazily and only when the entry count changes; structural edits
+   invalidate it explicitly. */
+const bookIndexCache = new WeakMap();
+
+function wordIndexFor(book) {
+  if (!book) return new Map();
+  const cached = bookIndexCache.get(book);
+  if (cached && cached.length === book.entries.length) return cached.map;
+  const map = new Map();
+  for (const entry of book.entries) {
+    const key = String(entry.word || "").trim().toLowerCase();
+    if (key && !map.has(key)) map.set(key, entry);
+  }
+  bookIndexCache.set(book, { length: book.entries.length, map });
+  return map;
+}
+
+function invalidateBookIndex(book) {
+  if (book) bookIndexCache.delete(book);
+}
+
+function updateBookIndex(book, map) {
+  if (book) bookIndexCache.set(book, { length: book.entries.length, map });
 }
 
 function bookHasWord(book, word) {
   if (!book) return false;
-  const key = String(word || "").toLowerCase();
-  return book.entries.some((entry) => entry.word.toLowerCase() === key);
+  const key = String(word || "").trim().toLowerCase();
+  return Boolean(key) && wordIndexFor(book).has(key);
 }
 
 function addEntries(rows, source) {
   const book = currentBook();
   if (!book) return { added: [], skipped: [] };
-  const existing = new Set(book.entries.map((entry) => entry.word.toLowerCase()));
+  const index = wordIndexFor(book);
   const added = [];
   const skipped = [];
   for (const row of rows) {
     const word = String(row.word || "").trim();
     if (!word) continue;
     const key = word.toLowerCase();
-    if (existing.has(key)) {
+    if (index.has(key)) {
       skipped.push(word);
       continue;
     }
-    existing.add(key);
-    book.entries.push({
+    const entry = {
       word,
       phonetic: row.phonetic || "",
       translation: row.translation || "",
@@ -1724,10 +2181,13 @@ function addEntries(rows, source) {
       added_at: now(),
       updated_at: now(),
       mastered: false,
-    });
+    };
+    book.entries.push(entry);
+    index.set(key, entry);
     added.push(word);
   }
   if (added.length) {
+    updateBookIndex(book, index);
     book.updated_at = now();
     persist();
     renderHeader();
@@ -1977,6 +2437,9 @@ async function refreshSettingsModels() {
 
 /* --------------------------------------------------------------- lookup UI */
 function lookupMissMessage(query, info) {
+  if (info.fuzzy) {
+    return `词典里没有找到「${esc(query)}」`;
+  }
   if (info.cloudDeleted) {
     return `「${esc(query)}」已从云端词典移除<br>本机缓存也已同步删除，可以换个词再试`;
   }
@@ -2097,6 +2560,19 @@ function setLookupIdle(options = {}) {
   }
 }
 
+function lookupEntryHtml(entry) {
+  const inBook = bookHasWord(currentBook(), entry.word);
+  return `<div class="word-item">
+    <div class="main" data-open-word="${escAttr(entry.word)}">
+      <div class="word">${esc(entry.word)}${entry.phonetic ? `<span class="phon">[${esc(entry.phonetic)}]</span>` : ""}</div>
+      <div class="translation">${esc(entry.translation).replace(/\n/g, " ")}</div>
+      ${tagsHtml(entry.tag, entry.source === "cloud" ? "云端" : "")}
+    </div>
+    <button class="add-btn ${inBook ? "added" : ""}" data-add-word="${escAttr(entry.word)}" ${inBook ? "disabled" : ""}
+            aria-label="加入词库">${inBook ? "✓" : "+"}</button>
+  </div>`;
+}
+
 async function doSearch() {
   const query = $("#searchInput").value.trim();
   const status = $("#searchStatus");
@@ -2110,6 +2586,29 @@ async function doSearch() {
   status.textContent = "";
   results.innerHTML = `<div class="empty-block"><span class="spinner"></span>查询中…</div>`;
   try {
+    if (searchMode === "fuzzy") {
+      const latin = /^[a-z][a-z' \-]*$/i.test(cleanWord(query));
+      if (!latin) {
+        status.textContent = "";
+        results.innerHTML = `<div class="empty-block">模糊匹配只支持英文单词<br>中文请用前缀或包含匹配</div>`;
+        return;
+      }
+      const ok = await Fuzzy.ensure();
+      if (!ok) {
+        status.textContent = "";
+        results.innerHTML = `<div class="empty-block">模糊匹配索引不可用<br>请重新安装应用后再试</div>`;
+        return;
+      }
+      const nearby = await Fuzzy.suggest(query, 40, { includeExact: true });
+      if (!nearby.length) {
+        status.textContent = "没有相近词";
+        results.innerHTML = `<div class="empty-block">没有找到与「${esc(query)}」拼写相近的词<br>试试前缀或包含匹配</div>`;
+        return;
+      }
+      status.textContent = `找到 ${nearby.length} 个拼写相近的词`;
+      results.innerHTML = nearby.map(lookupEntryHtml).join("");
+      return;
+    }
     let entries = await Dict.search(query, searchMode);
     let cloudError = null;
     let cloudMiss = false;
@@ -2141,18 +2640,25 @@ async function doSearch() {
       }
     }
     if (!entries.length) {
-      let suggestions = [];
+      let fuzzy = [];
       try {
-        suggestions = await Dict.search(query.slice(0, 4), "prefix");
+        fuzzy = await Fuzzy.suggest(query, 6);
       } catch (error) {
-        console.warn("suggestions failed", error);
+        console.warn("fuzzy suggestions failed", error);
       }
-      results.innerHTML = `<div class="empty-block">${lookupMissMessage(query, { cloudError, cloudMiss, cloudDeleted })}</div>` +
-        (suggestions.length
-          ? `<div class="list">${suggestions.slice(0, 6).map((entry) =>
-              `<div class="word-item"><div class="main" data-open-word="${escAttr(entry.word)}">
-                 <div class="word">${esc(entry.word)}</div>
-                 <div class="translation">${esc(entry.translation)}</div></div></div>`).join("")}</div>`
+      let suggestions = [];
+      if (!fuzzy.length) {
+        try {
+          suggestions = await Dict.search(query.slice(0, 4), "prefix");
+        } catch (error) {
+          console.warn("suggestions failed", error);
+        }
+      }
+      const shown = fuzzy.length ? fuzzy : suggestions.slice(0, 6);
+      const title = fuzzy.length ? "猜你想找" : "相近词";
+      results.innerHTML = `<div class="empty-block${fuzzy.length ? " is-compact" : ""}">${lookupMissMessage(query, { cloudError, cloudMiss, cloudDeleted, fuzzy: fuzzy.length })}</div>` +
+        (shown.length
+          ? `<div class="suggest-title">${title}</div><div class="list">${shown.map(lookupEntryHtml).join("")}</div>`
           : "");
       status.textContent = CloudDict.available()
         ? (cloudDeleted ? "该词已从云端词典移除" : (cloudError ? "云端比对失败" : (cloudMiss ? "云端词典也未收录" : "")))
@@ -2164,18 +2670,7 @@ async function doSearch() {
       (entries.ranked ? " · 按常用度排序" : "") +
       (total > entries.length ? `（显示前 ${entries.length} 条）` : "") +
       (cloudUsed ? " · 云端词典" : "");
-    results.innerHTML = entries.map((entry) => {
-      const inBook = bookHasWord(currentBook(), entry.word);
-      return `<div class="word-item">
-        <div class="main" data-open-word="${escAttr(entry.word)}">
-          <div class="word">${esc(entry.word)}${entry.phonetic ? `<span class="phon">[${esc(entry.phonetic)}]</span>` : ""}</div>
-          <div class="translation">${esc(entry.translation).replace(/\n/g, " ")}</div>
-          ${tagsHtml(entry.tag, entry.source === "cloud" ? "云端" : "")}
-        </div>
-        <button class="add-btn ${inBook ? "added" : ""}" data-add-word="${escAttr(entry.word)}" ${inBook ? "disabled" : ""}
-                aria-label="加入词库">${inBook ? "✓" : "+"}</button>
-      </div>`;
-    }).join("");
+    results.innerHTML = entries.map(lookupEntryHtml).join("");
     if (searchMode === "exact" && entries.length === 1) openWordSheet(entries[0]);
   } catch (error) {
     console.error(error);
@@ -2205,6 +2700,7 @@ function closeSheet() {
   // The word detail card can sit on top of another sheet (a check-in day, for
   // example); closing it returns to that sheet instead of emptying the screen.
   if (wordDetailBack) return closeWordDetail();
+  document.body.classList.remove("sheet-over-overlay");
   $("#sheet").classList.add("hidden");
   $("#backdrop").classList.add("hidden");
   if (pendingSheet && pendingSheet.resolve) {
@@ -2677,6 +3173,7 @@ function renderThumbs() {
 function refreshOcrStats() {
   const count = $("#ocrCount");
   const newCount = ocrCandidates.filter((row) => row.status === "new").length;
+  const fuzzyNew = ocrFuzzy.filter((row) => row.status === "new").length;
   if (count) count.textContent = ocrCandidates.length ? `${newCount} 个待加入` : "";
   const status = $("#ocrStatus");
   if (!status) return;
@@ -2686,7 +3183,7 @@ function refreshOcrStats() {
   }
   if (ocrResultStats.rev === ocrImagesRev) {
     status.textContent = `识别 ${ocrResultStats.images} 张图片，得到 ${ocrResultStats.words} 个单词，` +
-      `${newCount} 个可加入词库`;
+      `${newCount + fuzzyNew} 个可加入词库`;
     return;
   }
   status.textContent = ocrResultStats.rev >= 0 ? "图片已变更，重新识别后更新统计" : "";
@@ -2952,8 +3449,11 @@ window.__ocrDone = function (id, json, error) {
   try {
     const data = JSON.parse(json || "{}");
     pending.resolve((data.lines || [])
-      .map((line) => String(line.text || "").trim())
-      .filter(Boolean));
+      .map((line) => ({
+        text: String(line.text || "").trim(),
+        box: Array.isArray(line.box) ? line.box.map(Number) : null,
+      }))
+      .filter((line) => line.text));
   } catch (parseError) {
     pending.reject(new Error("识别结果解析失败"));
   }
@@ -3023,8 +3523,8 @@ function openOcrBookSheet() {
 function switchOcrBook(key) {
   const book = findBook(key);
   if (!book) return;
-  const changed = state.current !== book.name;
-  state.current = book.name;
+  const changed = !isCurrentBook(book);
+  setCurrentBook(book);
   persist();
   renderHeader();
   renderShelf();
@@ -3040,6 +3540,15 @@ function switchOcrBook(key) {
     });
     renderCandidates("ocr");
     refreshOcrStats();
+  }
+  if (ocrPhrases.length) {
+    ocrPhrases.forEach((row) => {
+      if (row.status === "added") return;
+      const inBook = bookHasWord(book, row.word);
+      row.status = inBook ? "known" : "new";
+      row.checked = !inBook;
+    });
+    renderOcrPhrases();
   }
   toast(`已切换到「${book.name}」`);
 }
@@ -3097,7 +3606,18 @@ async function baiduOcr(token, base64) {
     throw new Error(`百度 OCR 返回异常（HTTP ${response.status}）`);
   }
   if (data.error_code) throw baiduError(data);
-  return (data.words_result || []).map((item) => String(item.words || "").trim()).filter(Boolean);
+  return (data.words_result || []).map((item) => {
+    const text = String(item.words || "").trim();
+    const loc = item.location || {};
+    const left = Number(loc.left);
+    const top = Number(loc.top);
+    const width = Number(loc.width);
+    const height = Number(loc.height);
+    const box = [left, top, left + width, top + height].every(Number.isFinite)
+      ? [left, top, left + width, top + height]
+      : null;
+    return { text, box };
+  }).filter((line) => line.text);
 }
 
 async function recognizeWithEngine(base64) {
@@ -3249,9 +3769,14 @@ async function recognizeImages() {
   const filter = $("#filterStopwords").checked;
   setBusy(button, true, "识别中…");
   showOcrLoading();
+  resetOcrPhrases();
+  resetOcrFuzzy();
+  await PhraseIndex.load();
   if (loadingText) loadingText.textContent = "正在识别…";
   try {
     const words = [];
+    const phraseHits = [];
+    ocrLines.length = 0;
     for (let index = 0; index < ocrImages.length; index += 1) {
       if (requestId !== ocrUi.requestId) return;
       const progress = `识别第 ${index + 1}/${ocrImages.length} 张…`;
@@ -3259,7 +3784,10 @@ async function recognizeImages() {
       if (loadingText) loadingText.textContent = progress;
       const lines = await recognizeWithEngine(ocrImages[index].base64);
       if (requestId !== ocrUi.requestId) return;
-      words.push(...extractWords(lines.join("\n"), filter));
+      const clean = lines.map((line) => (typeof line === "string" ? { text: line, box: null } : line));
+      ocrLines.push(...clean);
+      phraseHits.push(...collectPhraseHits(clean));
+      words.push(...extractWords(clean.map((line) => line.text).join("\n"), filter));
     }
     const unique = [];
     const seen = new Set();
@@ -3270,19 +3798,24 @@ async function recognizeImages() {
         unique.push(word);
       }
     }
-    if (!unique.length) {
+    applyPhraseHits(phraseHits);
+    if (!unique.length && !ocrPhrases.length) {
       status.textContent = "没有识别到文字，请调整裁剪范围或换一张更清晰的图片";
       toast("没有识别到文字");
       setOcrIdle();
       return;
     }
-    status.textContent = `共 ${unique.length} 个单词，正在匹配释义…`;
-    if (loadingText) loadingText.textContent = "正在匹配释义…";
-    const rows = await buildCandidates(unique, true);
+    status.textContent = `共 ${unique.length} 个单词，正在匹配释义与相近词…`;
+    if (loadingText) loadingText.textContent = "正在匹配释义与相近词…";
+    const { rows, fuzzyRows } = await resolveOcrWords(unique);
     if (requestId !== ocrUi.requestId) return;
     ocrCandidates.length = 0;
     ocrCandidates.push(...rows);
+    ocrFuzzy.length = 0;
+    ocrFuzzy.push(...fuzzyRows);
     renderCandidates("ocr");
+    renderOcrFuzzy();
+    renderOcrPhrases();
     rememberOcrStats(ocrImages.length, unique.length);
     showOcrResult();
   } catch (error) {
@@ -3320,6 +3853,506 @@ function extractWords(text, filterStop) {
   return words;
 }
 
+/* ---------------------------------------------------------------- phrases */
+/* The mobile dictionary does not ship phrase entries (see DATA.md), but OCR
+   needs a collocation lexicon: phrases.json is [phrase, translation, tag]
+   generated by scripts/build_phrase_index.py.  P1 matches contiguous n-grams
+   inside one recognized line only; cross-line/column matching comes later. */
+const PhraseIndex = {
+  map: null,
+  lemmas: new Map(),
+  maxWords: 5,
+  loading: null,
+
+  async load() {
+    if (this.map) return this.map;
+    if (this.loading) return this.loading;
+    this.loading = (async () => {
+      try {
+        const text = await Bridge.readAsset("phrases.json");
+        const rows = JSON.parse(text);
+        const map = new Map();
+        let maxWords = 2;
+        for (const row of rows) {
+          const tokens = phraseTokens(row[0]);
+          if (tokens.length < 2 || !row[1]) continue;
+          const key = tokens.join(" ").toLowerCase();
+          if (map.has(key)) continue;
+          map.set(key, {
+            word: String(row[0]).trim(),
+            translation: String(row[1]),
+            tag: String(row[2] || ""),
+            core: String(row[3] || ""),
+          });
+          maxWords = Math.max(maxWords, tokens.length);
+        }
+        this.map = map;
+        this.maxWords = Math.min(maxWords, 6);
+        try {
+          const lemmaText = await Bridge.readAsset("lemmas.json");
+          const lemmaRows = JSON.parse(lemmaText);
+          if (lemmaRows && typeof lemmaRows === "object") {
+            this.lemmas = new Map(Object.entries(lemmaRows));
+          }
+        } catch (error) {
+          // Older builds may not ship lemmas.json; exact-form matching still works.
+          this.lemmas = new Map();
+        }
+      } catch (error) {
+        console.warn("phrase index unavailable:", error.message || error);
+        this.map = new Map();
+      } finally {
+        this.loading = null;
+      }
+      return this.map;
+    })();
+    return this.loading;
+  },
+};
+
+const PHRASE_STOPWORDS = new Set(("a an the be am is are was were been being do does did done " +
+  "have has had to of in on at for with by from up down out off away back into onto about as than " +
+  "that this these those it its one one's sb sth somebody someone something not no and or but if so " +
+  "such very more most least own same other another will would shall should can could may might must " +
+  "here there when where why how what which who whom whose").split(" "));
+
+function phraseCoreWord(phrase) {
+  for (const raw of String(phrase || "").split(/\s+/)) {
+    const token = raw.toLowerCase().replace(/[^a-z'\-]/g, "");
+    if (!token || PHRASE_STOPWORDS.has(token)) continue;
+    return raw.replace(/[^A-Za-z'\-]/g, "");
+  }
+  return "";
+}
+
+function phraseTokens(text) {
+  const tokens = String(text || "").toLowerCase().replace(/[’‘]/g, "'").match(/[a-z][a-z'\-]*/g);
+  return tokens || [];
+}
+
+function phraseTokenBase(token) {
+  const lemma = PhraseIndex.lemmas.get(token);
+  return lemma || token;
+}
+
+function phraseEntryFor(tokens) {
+  const map = PhraseIndex.map;
+  if (!map) return null;
+  const raw = tokens.join(" ");
+  const direct = map.get(raw);
+  if (direct) return direct;
+  const normalized = tokens.map(phraseTokenBase).join(" ");
+  if (normalized === raw) return null;
+  return map.get(normalized) || null;
+}
+
+const PHRASE_PARTICLES = new Set(("up down out off away back over through along apart aside in on").split(" "));
+
+/* Separable phrasal verbs: "give it up" / "take the day off".  Only one or two
+   words may sit between the verb and its particle, and only on the same OCR
+   line, so ordinary prose does not explode into candidates. */
+function separablePhraseHits(entries) {
+  const map = PhraseIndex.map;
+  if (!map || !map.size) return [];
+  const hits = [];
+  const seen = new Set();
+  for (let index = 0; index < entries.length; index += 1) {
+    const verb = phraseTokenBase(entries[index].token);
+    for (let gap = 1; gap <= 2; gap += 1) {
+      const particleIndex = index + gap + 1;
+      if (particleIndex >= entries.length) break;
+      if (entries[particleIndex].line !== entries[index].line) break;
+      const particle = entries[particleIndex].token;
+      if (!PHRASE_PARTICLES.has(particle)) continue;
+      const key = `${verb} ${particle}`;
+      if (seen.has(key)) continue;
+      const entry = map.get(key);
+      if (!entry) continue;
+      seen.add(key);
+      hits.push({
+        word: entry.word,
+        translation: entry.translation,
+        tag: entry.tag,
+        core: entry.core || phraseCoreWord(entry.word),
+      });
+    }
+  }
+  return hits;
+}
+
+function matchPhrasesInLine(text) {
+  const map = PhraseIndex.map;
+  if (!map || !map.size) return [];
+  const tokens = phraseTokens(text);
+  const hits = [];
+  let index = 0;
+  while (index < tokens.length) {
+    let matched = false;
+    const max = Math.min(PhraseIndex.maxWords, tokens.length - index);
+    for (let length = max; length >= 2; length -= 1) {
+      const entry = phraseEntryFor(tokens.slice(index, index + length));
+      if (!entry) continue;
+      hits.push({
+        word: entry.word,
+        translation: entry.translation,
+        tag: entry.tag,
+        core: entry.core || phraseCoreWord(entry.word),
+      });
+      index += length;
+      matched = true;
+      break;
+    }
+    if (!matched) index += 1;
+  }
+  const seen = new Set(hits.map((hit) => hit.word.toLowerCase()));
+  for (const hit of separablePhraseHits(tokens.map((token) => ({ token, line: 0 })))) {
+    if (seen.has(hit.word.toLowerCase())) continue;
+    seen.add(hit.word.toLowerCase());
+    hits.push(hit);
+  }
+  return hits;
+}
+
+function validBox(line) {
+  const box = line && line.box;
+  if (!Array.isArray(box) || box.length < 4) return null;
+  const [left, top, right, bottom] = box.map(Number);
+  if (![left, top, right, bottom].every(Number.isFinite)) return null;
+  if (right <= left || bottom <= top) return null;
+  return { left, top, right, bottom };
+}
+
+/* P2 layout: group OCR lines into columns (vertical gutters) and decide which
+   line boundaries may be joined.  Without coordinates every line is its own
+   stream, so the P1 "same line only" behaviour is preserved. */
+function layoutOcrLines(lines) {
+  const items = (lines || [])
+    .map((line, index) => ({ line, index, box: validBox(line) }))
+    .filter((item) => item.line && String(item.line.text || "").trim());
+  if (!items.length) return [];
+
+  const boxed = items.filter((item) => item.box);
+  if (!boxed.length) {
+    return [{ lines: items.map((item) => item.line), joinable: items.map(() => false) }];
+  }
+
+  const spans = boxed.map((item) => [item.box.left, item.box.right]).sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const span of spans) {
+    const last = merged[merged.length - 1];
+    if (!last || span[0] > last[1]) merged.push([span[0], span[1]]);
+    else last[1] = Math.max(last[1], span[1]);
+  }
+  const contentLeft = merged[0][0];
+  const contentRight = merged[merged.length - 1][1];
+  const contentWidth = Math.max(1, contentRight - contentLeft);
+  const minGutter = Math.max(24, contentWidth * 0.04);
+  const boundaries = [];
+  for (let index = 1; index < merged.length; index += 1) {
+    const gap = merged[index][0] - merged[index - 1][1];
+    if (gap >= minGutter) boundaries.push((merged[index][0] + merged[index - 1][1]) / 2);
+  }
+
+  const columns = Array.from({ length: boundaries.length + 1 }, () => []);
+  const wide = items.filter((item) => !item.box).map((item) => item);
+  for (const item of boxed) {
+    const box = item.box;
+    const crosses = boundaries.some((boundary) => box.left < boundary && box.right > boundary);
+    if (crosses) {
+      wide.push(item);
+      continue;
+    }
+    const center = (box.left + box.right) / 2;
+    const column = boundaries.filter((boundary) => center > boundary).length;
+    columns[column].push(item);
+  }
+
+  const streams = [];
+  for (const columnItems of columns) {
+    if (!columnItems.length) continue;
+    columnItems.sort((a, b) => a.box.top - b.box.top || a.box.left - b.box.left);
+    const widths = columnItems.map((item) => item.box.right - item.box.left).sort((a, b) => a - b);
+    const heights = columnItems.map((item) => item.box.bottom - item.box.top).sort((a, b) => a - b);
+    const columnWidth = widths[widths.length - 1];
+    const medianHeight = heights[Math.floor(heights.length / 2)] || 24;
+    const streamLines = columnItems.map((item) => item.line);
+    const joinable = streamLines.map(() => false);
+    for (let index = 1; index < columnItems.length; index += 1) {
+      const previous = columnItems[index - 1];
+      const current = columnItems[index];
+      const gap = current.box.top - previous.box.bottom;
+      if (gap < -2 || gap > Math.max(medianHeight * 1.2, 30)) continue;
+      const previousText = String(previous.line.text || "").trim();
+      if (/[.!?;:。！？；：]$/.test(previousText)) continue;
+      if (previous.box.right - previous.box.left < columnWidth * 0.7) continue;
+      // Wrapped prose keeps a substantial number of words on the line; word-list
+      // entries are usually two or three tokens.
+      if (phraseTokens(previousText).length < 3) continue;
+      const first = String(current.line.text || "").trim().charAt(0);
+      if (!/[a-z]/.test(first)) continue;
+      joinable[index] = true;
+    }
+    streams.push({ lines: streamLines, joinable });
+  }
+  for (const item of wide) {
+    streams.push({ lines: [item.line], joinable: [false] });
+  }
+  return streams;
+}
+
+function matchPhrasesInStream(stream) {
+  const map = PhraseIndex.map;
+  if (!map || !map.size || !stream || !stream.lines.length) return [];
+  const flat = [];
+  stream.lines.forEach((line, lineIndex) => {
+    for (const token of phraseTokens(line.text)) flat.push({ token, line: lineIndex });
+  });
+  const hits = [];
+  let index = 0;
+  while (index < flat.length) {
+    let matched = false;
+    const max = Math.min(PhraseIndex.maxWords, flat.length - index);
+    for (let length = max; length >= 2; length -= 1) {
+      const slice = flat.slice(index, index + length);
+      if (slice.length < length) break;
+      if (slice[length - 1].line - slice[0].line > 1) break;  // at most two lines
+      let allowed = true;
+      for (let step = 1; step < length; step += 1) {
+        if (slice[step].line !== slice[step - 1].line && !stream.joinable[slice[step].line]) {
+          allowed = false;
+          break;
+        }
+      }
+      if (!allowed) continue;  // shorter n-grams may still fit inside one line
+      const entry = phraseEntryFor(slice.map((item) => item.token));
+      if (!entry) continue;
+      hits.push({
+        word: entry.word,
+        translation: entry.translation,
+        tag: entry.tag,
+        core: entry.core || phraseCoreWord(entry.word),
+      });
+      index += length;
+      matched = true;
+      break;
+    }
+    if (!matched) index += 1;
+  }
+  const seen = new Set(hits.map((hit) => hit.word.toLowerCase()));
+  for (const hit of separablePhraseHits(flat)) {
+    if (seen.has(hit.word.toLowerCase())) continue;
+    seen.add(hit.word.toLowerCase());
+    hits.push(hit);
+  }
+  return hits;
+}
+
+function collectPhraseHits(lines) {
+  const rows = [];
+  const seen = new Set();
+  for (const stream of layoutOcrLines(lines)) {
+    for (const hit of matchPhrasesInStream(stream)) {
+      const key = hit.word.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      rows.push(hit);
+    }
+  }
+  return rows;
+}
+
+function applyPhraseHits(hits) {
+  const rows = [];
+  const seen = new Set();
+  const book = currentBook();
+  for (const hit of hits || []) {
+    const key = String(hit.word || "").toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    const inBook = bookHasWord(book, hit.word);
+    rows.push({
+      word: hit.word,
+      translation: hit.translation,
+      tag: hit.tag,
+      core: hit.core || phraseCoreWord(hit.word),
+      checked: !inBook,
+      status: inBook ? "known" : "new",
+    });
+  }
+  ocrPhrases.length = 0;
+  ocrPhrases.push(...rows);
+  return rows.length;
+}
+
+function resetOcrPhrases() {
+  ocrPhrases.length = 0;
+  renderOcrPhrases();
+}
+
+function renderOcrPhrases() {
+  const block = $("#ocrPhraseBlock");
+  if (!block) return;
+  const list = $("#ocrPhrases");
+  const count = $("#ocrPhraseCount");
+  block.hidden = !ocrPhrases.length;
+  if (!ocrPhrases.length) {
+    list.innerHTML = "";
+    if (count) count.textContent = "";
+    return;
+  }
+  const pending = ocrPhrases.filter((row) => row.status === "new").length;
+  if (count) count.textContent = `${pending} 个待加入`;
+  const labels = { new: "新词组", known: "已在词库", added: "已加入" };
+  list.innerHTML = ocrPhrases.map((row, index) => {
+    const disabled = row.status !== "new";
+    const core = row.core || phraseCoreWord(row.word);
+    return `<label class="cand ${disabled ? "disabled" : ""}">
+      <input type="checkbox" data-phrase-index="${index}"
+        ${row.checked && !disabled ? "checked" : ""} ${disabled ? "disabled" : ""}>
+      <div class="cand-body">
+        <div class="cand-word">${esc(row.word)}${core
+          ? `<span class="cand-core">核心 · ${esc(core)}</span>` : ""}</div>
+        <div class="cand-tr">${esc(row.translation || "词组")}</div>
+      </div>
+      <span class="cand-status ${row.status}${row.corrected ? " corrected" : ""}"
+        ${row.corrected && row.original ? `title="形近纠正：${escAttr(row.original)}"` : ""}>${labels[row.status] || row.status}</span>
+    </label>`;
+  }).join("");
+}
+
+function addSelectedPhrases() {
+  const selected = ocrPhrases.filter((row) => row.checked && row.status === "new");
+  if (!selected.length) return toast("先勾选要加入的词组");
+  const result = addEntries(selected, "手写识别");
+  const added = new Set(result.added.map((word) => word.toLowerCase()));
+  ocrPhrases.forEach((row) => {
+    if (added.has(row.word.toLowerCase())) {
+      row.status = "added";
+      row.checked = false;
+    }
+  });
+  renderOcrPhrases();
+  toast(`已加入 ${result.added.length} 个词组` +
+    (result.skipped.length ? `，${result.skipped.length} 个已存在` : ""));
+}
+
+/* ------------------------------------------------ OCR fuzzy match section */
+function resetOcrFuzzy() {
+  ocrFuzzy.length = 0;
+  renderOcrFuzzy();
+}
+
+function renderOcrFuzzy() {
+  const block = $("#ocrFuzzyBlock");
+  if (!block) return;
+  const list = $("#ocrFuzzyList");
+  const count = $("#ocrFuzzyCount");
+  block.hidden = !ocrFuzzy.length;
+  if (!ocrFuzzy.length) {
+    list.innerHTML = "";
+    if (count) count.textContent = "";
+    return;
+  }
+  const labels = { new: "新词", known: "已在词库", added: "已加入", missing: "无匹配" };
+  const pending = ocrFuzzy.filter((row) => row.status === "new").length;
+  if (count) count.textContent = `${pending} 个待加入 · 点词切换`;
+  const addButton = $("#addOcrFuzzy");
+  if (addButton) addButton.disabled = pending === 0;
+  list.innerHTML = ocrFuzzy.map((row, index) => {
+    const unresolved = !row.candidates.length;
+    const disabled = unresolved || row.status !== "new";
+    const side = unresolved
+      ? `<span class="cand-status unresolved">无匹配</span>`
+      : `<span class="ocr-fuzzy-original" title="原识别词">原词 ${esc(row.original)}</span>
+         <span class="cand-status ${row.status}${row.corrected ? " corrected" : ""}"
+        ${row.corrected && row.original ? `title="形近纠正：${escAttr(row.original)}"` : ""}>${labels[row.status] || row.status}</span>`;
+    return `<div class="cand ocr-fuzzy-cand ${disabled ? "disabled" : ""}">
+      <input type="checkbox" data-fuzzy-check="${index}"
+        ${row.checked && !disabled ? "checked" : ""} ${disabled ? "disabled" : ""}>
+      <button type="button" class="cand-body ocr-fuzzy-main" data-fuzzy-open="${index}"
+        ${unresolved ? "disabled" : ""} aria-label="切换 ${escAttr(row.original)} 的匹配词">
+        <div class="cand-word">${esc(row.word)}${row.phonetic ? `<span class="phon">[${esc(row.phonetic)}]</span>` : ""}</div>
+        <div class="cand-tr">${esc(row.translation || (unresolved ? "编辑距离 2 以内没有匹配词" : "词典未收录"))}</div>
+      </button>
+      <div class="ocr-fuzzy-side">${side}</div>
+    </div>`;
+  }).join("");
+}
+
+function openOcrFuzzySheet(index) {
+  const row = ocrFuzzy[index];
+  if (!row || !row.candidates.length) return;
+  const current = String(row.word || "").toLowerCase();
+  pendingSheet = null;
+  $("#sheetContent").innerHTML = `
+    <div class="sheet-word">
+      <h2>选择匹配词</h2>
+      <span class="phon">原词 ${esc(row.original)}</span>
+    </div>
+    <p class="hint" style="margin-top:8px">编辑距离 2 以内的结果，点一个替换当前匹配</p>
+    <div class="fuzzy-list">
+      ${row.candidates.map((entry, pick) => {
+        const active = String(entry.word || "").toLowerCase() === current;
+        return `<button class="model-option fuzzy-option ${active ? "active" : ""}"
+          data-fuzzy-row="${index}" data-fuzzy-pick="${pick}">
+          <span class="fuzzy-option-main">
+            <b>${esc(entry.word)}</b>
+            <small>${esc(entry.translation || "（无释义）")}</small>
+          </span>
+          ${active ? '<span class="check">✓</span>' : ""}
+        </button>`;
+      }).join("")}
+    </div>
+    <div class="sheet-actions"><button class="btn" id="fuzzySheetClose">取消</button></div>`;
+  openSheet();
+  $("#fuzzySheetClose").addEventListener("click", closeSheet);
+}
+
+function applyOcrFuzzyPick(rowIndex, pickIndex) {
+  const row = ocrFuzzy[rowIndex];
+  const entry = row && row.candidates[pickIndex];
+  if (!entry) return;
+  const inBook = bookHasWord(currentBook(), entry.word);
+  Object.assign(row, {
+    word: entry.word,
+    phonetic: entry.phonetic || "",
+    translation: entry.translation || "",
+    tag: entry.tag || "",
+    exchange: entry.exchange || "",
+    lemma: entry.lemma || "",
+    status: inBook ? "known" : "new",
+    checked: !inBook,
+  });
+  closeSheet();
+  renderOcrFuzzy();
+  refreshOcrStats();
+}
+
+function addSelectedFuzzy() {
+  const selected = ocrFuzzy.filter((row) => row.checked && row.status === "new");
+  if (!selected.length) return toast("先勾选要加入的匹配词");
+  const result = addEntries(selected, "手写识别");
+  const added = new Set(result.added.map((word) => word.toLowerCase()));
+  const skipped = new Set(result.skipped.map((word) => word.toLowerCase()));
+  [ocrCandidates, ocrFuzzy].forEach((rows) => {
+    rows.forEach((row) => {
+      const key = String(row.word || "").toLowerCase();
+      if (added.has(key)) {
+        row.status = "added";
+        row.checked = false;
+      } else if (skipped.has(key) && row.status === "new") {
+        row.status = "known";
+        row.checked = false;
+      }
+    });
+  });
+  renderCandidates("ocr");
+  renderOcrFuzzy();
+  refreshOcrStats();
+  toast(`已加入 ${result.added.length} 个匹配词` +
+    (result.skipped.length ? `，${result.skipped.length} 个已存在` : ""));
+}
+
 async function buildCandidates(words, includeMissing) {
   const book = currentBook();
   const rows = [];
@@ -3350,6 +4383,134 @@ async function buildCandidates(words, includeMissing) {
     });
   }
   return rows;
+}
+
+
+/* ------------------------------------------------------- OCR typo recovery */
+/* Characters that OCR most often confuses in handwriting (the first rows are
+   the pairs requested explicitly).  A hit here wins over the fuzzy BK-tree. */
+const OCR_CONFUSIONS = [
+  ["cl", "d"], ["d", "cl"],
+  ["r", "v"], ["v", "r"],
+  ["a", "d"], ["d", "a"],
+  ["rn", "m"], ["m", "rn"],
+  ["vv", "w"], ["w", "vv"],
+  ["i", "l"], ["l", "i"],
+  ["u", "v"], ["v", "u"],
+  ["c", "e"], ["e", "c"],
+  ["0", "o"], ["o", "0"],
+  ["1", "l"], ["l", "1"], ["1", "i"], ["i", "1"],
+  ["s", "5"], ["5", "s"],
+  ["t", "f"], ["f", "t"],
+  ["b", "h"], ["h", "b"],
+  ["n", "h"], ["h", "n"],
+  ["g", "q"], ["q", "g"],
+];
+
+
+/* Returns the dictionary entry for the best one-substitution correction.
+   Pairs are tried in table order; within one pair the most common word wins. */
+async function simpleOcrCorrection(token) {
+  const lower = String(token || "").toLowerCase();
+  if (!/^[a-z][a-z'\-]*$/.test(lower)) return null;
+  const seen = new Set([lower]);
+  for (const [from, to] of OCR_CONFUSIONS) {
+    const variants = [];
+    const all = lower.split(from).join(to);
+    if (all !== lower && !seen.has(all)) { seen.add(all); variants.push(all); }
+    let index = lower.indexOf(from);
+    while (index !== -1) {
+      const variant = lower.slice(0, index) + to + lower.slice(index + from.length);
+      if (!seen.has(variant)) { seen.add(variant); variants.push(variant); }
+      index = lower.indexOf(from, index + 1);
+    }
+    const hits = [];
+    for (const variant of variants) {
+      const entry = await Dict.lookup(variant, { allowLemma: false });
+      if (entry) hits.push(entry);
+    }
+    if (hits.length) {
+      hits.sort((a, b) => rankOf({ r: a.rank }) - rankOf({ r: b.rank }) || a.word.localeCompare(b.word));
+      return hits[0];
+    }
+  }
+  return null;
+}
+
+function ocrRow(entry, extra = {}) {
+  const inBook = bookHasWord(currentBook(), entry.word);
+  return {
+    word: entry.word,
+    phonetic: entry.phonetic || "",
+    translation: entry.translation || "",
+    tag: entry.tag || "",
+    exchange: entry.exchange || "",
+    lemma: entry.lemma || "",
+    status: inBook ? "known" : "new",
+    checked: !inBook,
+    ...extra,
+  };
+}
+
+/* Resolve OCR words: dictionary first, then visual substitutions, then the
+   fuzzy BK-tree.  Simple corrections stay in the main result list (yellow
+   "新词" tag); fuzzy corrections get their own list below it. */
+async function resolveOcrWords(words) {
+  const rows = [];
+  const fuzzyRows = [];
+  const seenWords = new Set();
+  const resolved = await Dict.resolveMany(words || []);
+  const missing = [];
+  for (const item of resolved.order) {
+    const entry = resolved.map.get(item.key);
+    if (entry) {
+      const key = entry.word.toLowerCase();
+      if (seenWords.has(key)) continue;
+      seenWords.add(key);
+      rows.push(ocrRow(entry));
+      continue;
+    }
+    const fix = await simpleOcrCorrection(item.word);
+    if (fix) {
+      const key = fix.word.toLowerCase();
+      if (!seenWords.has(key)) {
+        seenWords.add(key);
+        rows.push(ocrRow(fix, { corrected: true, original: item.word }));
+      }
+      continue;
+    }
+    missing.push(item.word);
+  }
+
+  if (missing.length) {
+    const fuzzyReady = await Fuzzy.ensure();
+    for (const original of missing) {
+      const matches = fuzzyReady ? await Fuzzy.matches(original, 120, { radius: 2 }) : [];
+      if (!matches.length) {
+        fuzzyRows.push({
+          original,
+          word: original,
+          phonetic: "",
+          translation: "",
+          tag: "",
+          exchange: "",
+          lemma: "",
+          status: "missing",
+          checked: false,
+          candidates: [],
+          distances: [],
+        });
+        continue;
+      }
+      const best = matches[0];
+      fuzzyRows.push(ocrRow(best.entry, {
+        original,
+        candidates: matches.map((item) => item.entry),
+        distances: matches.map((item) => item.distance),
+      }));
+    }
+  }
+  return { rows, fuzzyRows };
 }
 
 /* ------------------------------------------------------------ AI translate */
@@ -3678,7 +4839,10 @@ function renderCandidates(kind) {
   if (kind === "translate") container.classList.toggle("is-empty", !rows.length);
   if (!rows.length) {
     if (actions) actions.style.display = "none";
-    container.innerHTML = `<div class="empty-block">${kind === "ocr" ? "识别结果会显示在这里" : "这次没有提取到生词"}</div>`;
+    const emptyText = kind === "ocr"
+      ? (ocrFuzzy.length ? "没有直接匹配的词，见下方模糊匹配" : "识别结果会显示在这里")
+      : "这次没有提取到生词";
+    container.innerHTML = `<div class="empty-block">${emptyText}</div>`;
     return;
   }
   if (actions) actions.style.display = "";
@@ -3692,7 +4856,8 @@ function renderCandidates(kind) {
         <div class="cand-word">${esc(row.word)}${row.phonetic ? `<span class="phon">[${esc(row.phonetic)}]</span>` : ""}</div>
         <div class="cand-tr">${esc(row.translation || (row.status === "missing" ? "词典未收录" : ""))}</div>
       </div>
-      <span class="cand-status ${row.status}">${labels[row.status] || row.status}</span>
+      <span class="cand-status ${row.status}${row.corrected ? " corrected" : ""}"
+        ${row.corrected && row.original ? `title="形近纠正：${escAttr(row.original)}"` : ""}>${labels[row.status] || row.status}</span>
     </label>`;
   }).join("");
 }
@@ -3715,6 +4880,21 @@ function addSelectedCandidates(kind) {
       row.checked = false;
     }
   });
+  if (kind === "ocr") {
+    // A word can appear in both lists (a direct hit and a fuzzy match); keep
+    // the two sections in sync after adding.
+    ocrFuzzy.forEach((row) => {
+      const key = String(row.word || "").toLowerCase();
+      if (addedWords.has(key)) {
+        row.status = "added";
+        row.checked = false;
+      } else if (selectedWords.has(key) && row.status === "new") {
+        row.status = "known";
+        row.checked = false;
+      }
+    });
+    renderOcrFuzzy();
+  }
   renderCandidates(kind);
   if (kind === "ocr") refreshOcrStats();
   toast(`已加入 ${result.added.length} 个单词` +
@@ -4115,10 +5295,14 @@ function openExportSheet(kind, rows, options, text) {
   $("#exportBack").addEventListener("click", () => openWordListSheet(kind, options));
 }
 
+function ocrWordListRows() {
+  return ocrCandidates.concat(ocrFuzzy.filter((row) => row.candidates.length));
+}
+
 async function buildWordList(kind, options) {
   const book = currentBook();
   const source = kind === "ocr"
-    ? ocrCandidates
+    ? ocrWordListRows()
     : book.entries.filter((entry) => options.includeMastered || !entry.mastered);
   const rows = await collectStandardRows(source);
   return { rows, text: composeWordList(rows, options) };
@@ -4137,9 +5321,10 @@ function readWordListOptions() {
 function openWordListSheet(kind, initialOptions) {
   const isOcr = kind === "ocr";
   const book = currentBook();
-  if (isOcr && !ocrCandidates.length) return toast("先识别一些单词");
+  const ocrTotal = isOcr ? ocrWordListRows().length : 0;
+  if (isOcr && !ocrTotal) return toast("先识别一些单词");
   if (!isOcr && !book) return toast("还没有单词库");
-  const total = isOcr ? ocrCandidates.length : book.entries.length;
+  const total = isOcr ? ocrTotal : book.entries.length;
   if (!total) return toast(isOcr ? "识别结果还是空的" : "当前词库还是空的");
   const prefs = Object.assign(
     { pos: false, translation: false, shuffle: false, includeMastered: true },
@@ -4266,8 +5451,10 @@ function renderShelf() {
   const exit = $("#shelfExitEdit");
   if (exit) exit.hidden = !libraryEditMode;
   grid.innerHTML = state.books.map((book) => {
-    const active = book.name === state.current;
-    return `<div class="shelf-card${active ? " is-current" : ""}" data-shelf-book="${escAttr(bookKey(book))}" role="button" tabindex="0" aria-label="${escAttr(book.name)}">
+    // The current wordbook is only named in the top-left header; every card
+    // keeps the same highlight frame so the shelf reads as one rack.
+    const active = isCurrentBook(book);
+    return `<div class="shelf-card" data-shelf-book="${escAttr(bookKey(book))}" role="button" tabindex="0"${active ? ' aria-current="true"' : ""} aria-label="${escAttr(book.name)}">
       <span class="shelf-card-name">${esc(book.name)}</span>
       ${libraryEditMode ? `<button class="shelf-delete" data-delete-book="${escAttr(bookKey(book))}" aria-label="删除词库">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"></path></svg>
@@ -4300,8 +5487,8 @@ function openBookDetail(key) {
   const book = findBook(key);
   if (!book) return;
   libraryEditMode = false;
-  if (state.current !== book.name) {
-    state.current = book.name;
+  if (!isCurrentBook(book)) {
+    setCurrentBook(book);
     persist();
     renderHeader();
   }
@@ -4376,10 +5563,10 @@ async function renameBook(book) {
     toast("同名词库已存在");
     return;
   }
-  const wasCurrent = state.current === book.name;
+  const wasCurrent = isCurrentBook(book);
   book.name = name;
   book.updated_at = now();
-  if (wasCurrent) state.current = name;
+  if (wasCurrent) setCurrentBook(book);
   persist();
   renderHeader();
   renderShelf();
@@ -4394,9 +5581,9 @@ async function deleteBook(book) {
     `确定删除「${book.name}」（${book.entries.length} 个单词）吗？此操作不可撤销。`
   );
   if (!confirmed) return;
-  const wasCurrent = state.current === book.name;
+  const wasCurrent = isCurrentBook(book);
   state.books = state.books.filter((item) => item !== book);
-  if (wasCurrent) state.current = state.books[0].name;
+  if (wasCurrent) setCurrentBook(state.books[0]);
   persist();
   renderHeader();
   renderShelf();
@@ -4603,7 +5790,7 @@ async function createNewBookFromShelf() {
   const name = uniqueBookName(result.name);
   const book = createBookFromRows(name, result.rows || []);
   state.books.push(book);
-  state.current = name;
+  setCurrentBook(book);
   persist();
   renderHeader();
   renderShelf();
@@ -5317,10 +6504,10 @@ const Recite = {
       : "";
     const prompt = this.mode === "en"
       ? `<div class="recite-caption">看中文释义，回忆英文单词</div>
-         <div class="recite-prompt translation">${esc(translation)}</div>
+         <div class="recite-prompt recite-translation">${esc(translation)}</div>
          ${posChip ? `<div class="recite-meta">${posChip}</div>` : ""}`
       : `<div class="recite-caption">看英文单词，回忆中文释义</div>
-         <div class="recite-prompt word">${esc(item.word)}</div>
+         <div class="recite-prompt recite-word">${esc(item.word)}</div>
          ${item.phonetic ? `<div class="recite-prompt-phon">[${esc(item.phonetic)}]</div>` : ""}`;
 
     let answer = "";
@@ -5328,7 +6515,7 @@ const Recite = {
       const answerMain = this.mode === "en"
         ? `<div class="recite-answer-word">${esc(item.word)}</div>` +
           (item.phonetic ? `<div class="recite-answer-phon">[${esc(item.phonetic)}]</div>` : "")
-        : `<div class="recite-answer-word translation">${esc(translation)}</div>`;
+        : `<div class="recite-answer-word recite-translation">${esc(translation)}</div>`;
       answer = `<div class="recite-answer">
         ${answerMain}
         <div class="recite-meta">${this.metaHtml(item, this.mode === "zh")}</div>
@@ -5800,7 +6987,7 @@ async function deleteTagWords(book, tag, card) {
   persist();
   renderHeader();
   renderShelf();
-  if (libraryView === "detail" && state.current === book.name) renderLibrary();
+  if (libraryView === "detail" && isCurrentBook(book)) renderLibrary();
   renderBookAttrs();
   toast(`已删除 ${removed.toLocaleString()} 个「${label}」标签单词`);
 }
@@ -5826,8 +7013,9 @@ async function splitUnmasteredBook() {
   splitBook.updated_at = splitBook.created_at;
   state.books.push(splitBook);
   book.entries = book.entries.filter((entry) => entry.mastered);
+  invalidateBookIndex(book);
   book.updated_at = now();
-  state.current = name;
+  setCurrentBook(splitBook);
   const filter = $("#libFilter");
   if (filter) filter.value = "";
   const onlyUnmastered = $("#onlyUnmastered");
@@ -6303,9 +7491,10 @@ function applySyncChanges(changes, cursor) {
       let book = byId.get(bookId);
       if (change.deleted) {
         if (book) {
+          const wasCurrent = isCurrentBook(book);
           state.books = state.books.filter((item) => item !== book);
           byId.delete(bookId);
-          if (state.current === book.name) state.current = state.books[0] ? state.books[0].name : "";
+          if (wasCurrent) setCurrentBook(state.books[0] || null);
           structural = true;
         }
         delete snapBooks[bookId];
@@ -6315,7 +7504,9 @@ function applySyncChanges(changes, cursor) {
       if (!book) {
         let candidate = initial && name ? state.books.find((item) => item.name === name) : null;
         if (candidate) {
+          const previousId = candidate.id;
           candidate.id = bookId;
+          if (state.currentId === previousId) state.currentId = bookId;
           book = candidate;
         } else {
           book = createBook(uniqueBookName(name || "云端词库"));
@@ -6331,8 +7522,9 @@ function applySyncChanges(changes, cursor) {
         if (incomingStamp && localStamp && incomingStamp < localStamp) continue;
         const collision = state.books.some((item) => item !== book && item.name === name);
         const nextName = collision ? uniqueBookName(name) : name;
-        if (state.current === book.name) state.current = nextName;
+        const wasCurrent = isCurrentBook(book);
         book.name = nextName;
+        if (wasCurrent) setCurrentBook(book);
         book.updated_at = incomingStamp || book.updated_at;
         structural = true;
       }
@@ -6356,6 +7548,7 @@ function applySyncChanges(changes, cursor) {
     if (change.deleted) {
       if (local) {
         book.entries = book.entries.filter((entry) => entry !== local);
+        invalidateBookIndex(book);
         book.updated_at = now();
         touched = true;
       }
@@ -6377,14 +7570,17 @@ function applySyncChanges(changes, cursor) {
       mastered: !!payload.mastered,
     };
     if (local) Object.assign(local, entry);
-    else book.entries.push(entry);
+    else {
+      book.entries.push(entry);
+      invalidateBookIndex(book);
+    }
     book.updated_at = now();
     touched = true;
     record.entries[key] = syncFingerprint(syncEntryPayload(entry));
   }
 
   if (!state.books.length) state.books.push(createBook("默认词库"));
-  if (!state.books.some((book) => book.name === state.current)) state.current = state.books[0].name;
+  if (!state.books.some((book) => book.id === state.currentId)) setCurrentBook(state.books[0]);
   state.sync.cursor = Math.max(Number(state.sync.cursor) || 0, Number(cursor) || 0);
   state.sync.lastSync = now();
   persist(true);
@@ -6632,8 +7828,13 @@ function playSettingsAnimation(node, className) {
   void node.offsetWidth;
   node.classList.add(className);
   const clear = () => node.classList.remove(className);
-  node.addEventListener("animationend", clear, { once: true });
-  setTimeout(clear, 500);
+  // Child animations (chrome fade, content rise) bubble; only the node's own
+  // animation should end the class, or a fast child would cut a slower one.
+  const onEnd = (event) => {
+    if (event.target === node) clear();
+  };
+  node.addEventListener("animationend", onEnd, { once: true });
+  setTimeout(clear, 550);
 }
 
 function showSettingsHome() {
@@ -8344,6 +9545,9 @@ async function importJsonBook(file, fileName) {
     return importWordList(fileName.replace(/\.json$/i, ""), words);
   }
   if (!data || !Array.isArray(data.entries)) return toast("不是 EngHelper 单词库文件");
+  if (data.format && data.format !== BOOK_FORMAT) {
+    return toast("不是 EngHelper 单词库文件");
+  }
   const baseName = String(data.name || fileName.replace(/\.json$/i, "") || "导入词库");
   const name = uniqueBookName(baseName);
   const entries = [];
@@ -8373,7 +9577,7 @@ async function importJsonBook(file, fileName) {
   if (!entries.length) return toast("文件里没有可导入的单词");
   const book = { id: randomId(), name, created_at: now(), updated_at: now(), entries };
   state.books.push(book);
-  state.current = name;
+  setCurrentBook(book);
   libraryEditMode = false;
   persist();
   renderHeader();
@@ -8459,7 +9663,7 @@ async function importWordList(baseName, words) {
   const name = uniqueBookName(baseName || "导入词表");
   const book = createBookFromRows(name, rows);
   state.books.push(book);
-  state.current = name;
+  setCurrentBook(book);
   libraryEditMode = false;
   persist();
   renderHeader();
@@ -8671,6 +9875,8 @@ function bindStaticUI() {
   $("#clearImages").addEventListener("click", () => {
     ocrImages.length = 0;
     ocrImagesRev += 1;
+    resetOcrPhrases();
+    resetOcrFuzzy();
     renderThumbs();
     refreshOcrStats();
   });
@@ -8679,9 +9885,15 @@ function bindStaticUI() {
     ocrCandidates.forEach((row) => {
       if (row.status === "new") row.checked = true;
     });
+    ocrFuzzy.forEach((row) => {
+      if (row.status === "new") row.checked = true;
+    });
     renderCandidates("ocr");
+    renderOcrFuzzy();
   });
   $("#addOcrWords").addEventListener("click", () => addSelectedCandidates("ocr"));
+  $("#addOcrFuzzy").addEventListener("click", addSelectedFuzzy);
+  $("#addOcrPhrases").addEventListener("click", addSelectedPhrases);
   $("#ocrWordList").addEventListener("click", () => openWordListSheet("ocr"));
   $("#addManual").addEventListener("click", addManualWords);
   $("#manualWords").addEventListener("keydown", (event) => {
@@ -8746,7 +9958,11 @@ function bindStaticUI() {
     if (file) await importBookFile(file);
     event.target.value = "";
   });
-  $("#libFilter").addEventListener("input", renderLibrary);
+  let libraryFilterTimer = 0;
+  $("#libFilter").addEventListener("input", () => {
+    clearTimeout(libraryFilterTimer);
+    libraryFilterTimer = setTimeout(renderLibrary, 120);
+  });
   $("#onlyUnmastered").addEventListener("change", renderLibrary);
   $("#libList").addEventListener("scroll", maybeLoadMoreLibrary, { passive: true });
 
@@ -8811,6 +10027,12 @@ function bindStaticUI() {
       const rows = kind === "translate" ? translateCandidates : ocrCandidates;
       const row = rows[Number(input.dataset.candIndex)];
       if (row) row.checked = input.checked;
+    } else if (input.matches("input[data-phrase-index]")) {
+      const row = ocrPhrases[Number(input.dataset.phraseIndex)];
+      if (row) row.checked = input.checked;
+    } else if (input.matches("input[data-fuzzy-check]")) {
+      const row = ocrFuzzy[Number(input.dataset.fuzzyCheck)];
+      if (row) row.checked = input.checked;
     }
   });
 
@@ -8826,6 +10048,16 @@ function bindStaticUI() {
     });
   });
   document.addEventListener("click", async (event) => {
+    const fuzzyOpen = event.target.closest("[data-fuzzy-open]");
+    if (fuzzyOpen) {
+      openOcrFuzzySheet(Number(fuzzyOpen.dataset.fuzzyOpen));
+      return;
+    }
+    const fuzzyPick = event.target.closest("[data-fuzzy-pick]");
+    if (fuzzyPick) {
+      applyOcrFuzzyPick(Number(fuzzyPick.dataset.fuzzyRow), Number(fuzzyPick.dataset.fuzzyPick));
+      return;
+    }
     const pickBook = event.target.closest("[data-pick-book]");
     if (pickBook) {
       switchOcrBook(pickBook.dataset.pickBook);
@@ -8932,6 +10164,7 @@ function bindStaticUI() {
       if (!confirmed) return;
       const deleteKey = String(word || "").toLowerCase();
       book.entries = book.entries.filter((item) => String(item.word).toLowerCase() !== deleteKey);
+      invalidateBookIndex(book);
       const index = libraryRows.findIndex((item) => String(item.word).toLowerCase() === deleteKey);
       const row = deleteWord.closest(".lib-item");
       if (row) row.remove();
@@ -8970,11 +10203,26 @@ const debugApi = {
   Dict,
   CloudDict,
   addEntries,
+  bookHasWord,
+  wordIndexFor,
+  setCurrentBook,
+  isCurrentBook,
+  dedupeBookEntries,
+  saveNow: saveStateNow,
   switchTab,
   renderLibrary,
   openWordSheet,
   save: persist,
   extractWords,
+  matchPhrasesInLine,
+  collectPhraseHits,
+  layoutOcrLines,
+  phraseCoreWord,
+  PhraseIndex,
+  Fuzzy,
+  applyPhraseHits,
+  ocrPhrases,
+  renderOcrPhrases,
   setTranslateDirection,
   renderCloudDictInfo,
   renderShelf,
@@ -9060,10 +10308,14 @@ if (location.protocol.startsWith("http")) {
   window.__enghelper.previewOcr = async (words, images) => {
     ocrUi.requestId += 1;
     setBusy($("#startOcr"), false);
-    const rows = await buildCandidates(words, true);
+    const { rows, fuzzyRows } = await resolveOcrWords(words);
     ocrCandidates.length = 0;
     ocrCandidates.push(...rows);
+    ocrFuzzy.length = 0;
+    ocrFuzzy.push(...fuzzyRows);
+    resetOcrPhrases();
     renderCandidates("ocr");
+    renderOcrFuzzy();
     rememberOcrStats(images || ocrImages.length || 2, words.length);
     showOcrResult();
   };

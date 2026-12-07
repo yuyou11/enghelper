@@ -9,16 +9,17 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 try:
-    from PyQt6.QtCore import Qt
+    from PyQt6.QtCore import Qt, QUrl
     from PyQt6.QtWidgets import QApplication
 except ImportError:  # pragma: no cover - Qt is an optional test dependency
     QApplication = None
     Qt = None
+    QUrl = None
 
 try:
-    from helpers import DB_PATH, temp_dir
+    from helpers import DB_PATH, FUZZY_PATH, temp_dir
 except ImportError:
-    from tests.helpers import DB_PATH, temp_dir
+    from tests.helpers import DB_PATH, FUZZY_PATH, temp_dir
 
 from enghelper.config import Config
 from enghelper.ui.widgets import CandidateTable
@@ -296,6 +297,34 @@ class UITests(unittest.TestCase):
         entry = first.data(Qt.ItemDataRole.UserRole)
         self.assertEqual(entry.word, "history")
         self.assertIn("按常用度排序", tab.status.text())
+
+    @unittest.skipUnless(FUZZY_PATH.exists(), "data/fuzzy.bin 不存在")
+    def test_fuzzy_lookup_and_miss_suggestions(self):
+        tab = self.window.lookup_tab
+        tab.mode_combo.setCurrentIndex(tab.mode_combo.findData("fuzzy"))
+        self.assertEqual(tab.mode_combo.currentData(), "fuzzy")
+
+        tab.set_query("recieve")
+        self.app.processEvents()
+        self.assertGreater(tab.results.count(), 0)
+        first = tab.results.item(0).data(Qt.ItemDataRole.UserRole)
+        self.assertEqual(first.word, "receive")
+        self.assertIn("相似度", tab.status.text())
+
+        tab.mode_combo.setCurrentIndex(tab.mode_combo.findData("prefix"))
+        tab.set_query("recieve")
+        self.app.processEvents()
+        self.assertEqual(tab.results.count(), 0)
+        self.assertIn("猜你想找", tab.detail.toPlainText())
+        self.assertIn("receive", tab.detail.toPlainText())
+
+        # The suggestion links re-run the lookup.
+        tab._open_suggestion(QUrl("receive"))  # noqa: SLF001 - simulate a click
+        self.app.processEvents()
+        self.assertGreater(tab.results.count(), 0)
+        self.assertEqual(
+            tab.results.item(0).data(Qt.ItemDataRole.UserRole).word, "receive"
+        )
 
     def test_wordbook_switch_and_table(self):
         tab = self.window.wordbook_tab
@@ -642,6 +671,43 @@ class UITests(unittest.TestCase):
         self.assertEqual(self.context.account.account.username, "alice")
         self.assertEqual(page.stack.currentIndex(), 2)
         dialog.close()
+
+    def test_ocr_tab_lists_and_adds_phrase_candidates(self):
+        tab = self.window.ocr_tab
+        tab._on_done(  # noqa: SLF001 - exercises the worker result path directly
+            {
+                "rows": [],
+                "phrase_rows": [
+                    {
+                        "word": "give up",
+                        "translation": "放弃",
+                        "tag": "cet4",
+                        "status": "new",
+                        "checked": True,
+                    },
+                    {
+                        "word": "take off",
+                        "translation": "起飞",
+                        "status": "known",
+                        "checked": False,
+                    },
+                ],
+                "images": 1,
+                "failed": [],
+                "lines": 2,
+                "words": 0,
+                "phrases": 2,
+            }
+        )
+        self.assertEqual(
+            [row["word"] for row in tab.phrase_table.all_rows()],
+            ["give up", "take off"],
+        )
+        tab.add_selected_phrases()
+        book = self.context.current_book()
+        self.assertTrue(book.has("give up"))
+        self.assertFalse(book.has("take off"))
+        self.assertEqual(tab.phrase_table.all_rows()[0]["status"], "added")
 
     def test_wordlist_dialog_standardises_ocr_rows(self):
         from enghelper.ui.wordlist_dialog import WordListDialog
