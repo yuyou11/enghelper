@@ -72,8 +72,8 @@ python -V          # Python 3.14.7
 ## 3. 取代码并恢复词典
 
 ```powershell
-git clone https://gitee.com/yu-xinzhe-shark/enhelper.git
-cd enhelper
+git clone https://github.com/yuyou11/enghelper.git
+cd enghelper
 
 python scripts\install_ecdict_db.py        # 33 MB xz -> 118 MB，771,045 条
 python scripts\install_ecdict_db.py --check
