@@ -26,7 +26,7 @@ DET_FILE = "det.onnx"
 REC_FILE = "rec.onnx"
 KEYS_FILE = "ppocr_keys.txt"
 
-DET_LIMIT = 960
+DET_LIMIT = 1440
 DET_THRESHOLD = 0.20
 DET_BOX_SCORE = 0.40
 DET_UNCLIP_RATIO = 1.4

@@ -54,6 +54,10 @@ mobile/www/fuzzy.bin
 mobile/keystore/
 dist/
 
+# APK copies dropped in the repository root for ad-hoc testing / sharing
+/*.apk
+/*.apk.idsig
+
 # Sync server databases
 server/*.db
 

@@ -745,6 +745,13 @@ class CandidateTableTests(unittest.TestCase):
         self.assertEqual([row["word"] for row in table.checked_rows()], ["apple"])
         table.check_all(True)
         self.assertEqual([row["word"] for row in table.checked_rows()], ["apple"])
+        # Missing entries stay unselected by "select all" but can be checked by
+        # hand: they are imported as English-only wordbook rows.
+        table.item(2, 0).setCheckState(Qt.CheckState.Checked)
+        self.assertEqual(
+            [row["word"] for row in table.checked_rows()], ["apple", "qwerty"]
+        )
+        table.item(2, 0).setCheckState(Qt.CheckState.Unchecked)
         table.update_statuses({"apple": "added"})
         self.assertEqual(table.checked_rows(), [])
         self.assertEqual(table.item(0, 5).text(), "已加入")

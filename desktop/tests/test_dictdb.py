@@ -32,6 +32,27 @@ class DictDBTests(unittest.TestCase):
         self.assertIn("放弃", entry.translation)
         self.assertTrue(entry.phonetic)
 
+    def test_split_compound_ocr_tokens(self):
+        """Glued OCR tokens are split only when both sides are real words."""
+        self.assertEqual(self.db.split_compound("liveperformance"), ["live", "performance"])
+        self.assertEqual(
+            self.db.split_compound("sustainabledevelopment"),
+            ["sustainable", "development"],
+        )
+        self.assertEqual(self.db.split_compound("priorto"), ["prior", "to"])
+        self.assertEqual(self.db.split_compound("makesth"), ["make", "sth"])
+        self.assertEqual(
+            self.db.split_compound("outgrowoutperform"),
+            ["outgrow", "outperform"],
+        )
+
+    def test_split_compound_rejects_misreadings(self):
+        # "conzestant" is a misread of contestant; chopping it into short words
+        # would hide the typo instead of letting the fuzzy matcher fix it.
+        self.assertIsNone(self.db.split_compound("conzestant"))
+        self.assertIsNone(self.db.split_compound("qzxqzx"))
+        self.assertIsNone(self.db.split_compound("abandon"))
+
     def test_lookup_is_case_insensitive(self):
         entry = self.db.lookup("Abandon")
         self.assertIsNotNone(entry)

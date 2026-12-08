@@ -7,6 +7,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Matrix;
+import android.graphics.Rect;
 import android.media.ExifInterface;
 import android.net.Uri;
 import android.os.Build;
@@ -36,6 +37,9 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> fileCallback;
     private Uri cameraUri;
     private String cameraCallbackId;
+    // System-bar insets in physical pixels, refreshed by the decor listener.
+    private int systemBarTopPx;
+    private int systemBarBottomPx;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -63,7 +67,9 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 if (bridge != null) {
-                    bridge.reapplyInsets();
+                    // Recompute: the first layout may have happened before the
+                    // page was ready to receive CSS variables.
+                    scheduleInsetsSync();
                 }
             }
 
@@ -149,25 +155,68 @@ public class MainActivity extends Activity {
                         | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         );
         decor.setOnApplyWindowInsetsListener((view, insets) -> {
-            int bottom;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                bottom = insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom;
+                // statusBars | displayCutout -> the taller of the two, so a
+                // camera cutout is reserved even when it pokes below the bar.
+                systemBarTopPx = insets.getInsets(
+                        WindowInsets.Type.statusBars() | WindowInsets.Type.displayCutout()).top;
+                systemBarBottomPx =
+                        insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom;
             } else {
-                bottom = insets.getSystemWindowInsetBottom();
+                systemBarTopPx = insets.getSystemWindowInsetTop();
+                systemBarBottomPx = insets.getSystemWindowInsetBottom();
                 // API 29 folds the IME into this inset; with adjustResize the
                 // keyboard is already handled, so a very large value means
                 // "keyboard open", not a navigation bar.
                 int screenHeight = getResources().getDisplayMetrics().heightPixels;
-                if (bottom > screenHeight / 5) {
-                    bottom = 0;
+                if (systemBarBottomPx > screenHeight / 5) {
+                    systemBarBottomPx = 0;
                 }
             }
-            if (bridge != null) {
-                bridge.setBottomInset(bottom);
-            }
+            scheduleInsetsSync();
             return insets;
         });
+        decor.addOnLayoutChangeListener((view, left, top, right, bottom,
+                                         oldLeft, oldTop, oldRight, oldBottom) ->
+                scheduleInsetsSync());
         decor.requestApplyInsets();
+    }
+
+    /** Recompute the insets after the next layout pass (positions must be final). */
+    private void scheduleInsetsSync() {
+        if (webView == null) {
+            return;
+        }
+        webView.post(this::syncInsetsToPage);
+    }
+
+    /**
+     * Tell the page how much space the system bars take.
+     *
+     * <p>Normally the window is laid out below the status bar and the page needs
+     * no top padding.  Some ROMs (MIUI/HyperOS, and the HarmonyOS compatibility
+     * runtime) place the window edge-to-edge regardless of the app's flags, so
+     * the WebView starts at y=0 and its top row ends up under the clock and
+     * battery icons.  Comparing the WebView's screen position with the visible
+     * display frame separates "already below the bar" (difference 0) from
+     * "drawn underneath it" (difference = bar height).
+     */
+    private void syncInsetsToPage() {
+        if (webView == null || bridge == null) {
+            return;
+        }
+        int[] location = new int[2];
+        webView.getLocationOnScreen(location);
+        Rect visible = new Rect();
+        webView.getWindowVisibleDisplayFrame(visible);
+        int statusInset = Math.max(0, systemBarTopPx - location[1]);
+        // The visible frame excludes the status bar even when WindowInsets lie;
+        // take whichever measurement shows the larger intrusion.
+        statusInset = Math.max(statusInset, Math.max(0, visible.top - location[1]));
+        Log.i("EngHelperInsets", "statusBar=" + systemBarTopPx + "px webviewTop=" + location[1]
+                + "px visibleTop=" + visible.top + "px -> top=" + statusInset
+                + "px bottom=" + systemBarBottomPx + "px");
+        bridge.setInsets(statusInset, systemBarBottomPx);
     }
 
     private final class ChromeClient extends WebChromeClient {

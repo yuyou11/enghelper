@@ -1,0 +1,742 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>EngHelper 使用说明书</title>
+<style>
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", sans-serif;
+    color: #16202e;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    font-size: 10pt;
+    line-height: 1.62;
+  }
+  .page {
+    position: relative;
+    width: 210mm; height: 297mm;
+    padding: 15mm 16mm 14mm;
+    overflow: hidden;
+    page-break-after: always; break-after: page;
+    background: #fff;
+  }
+  .page:last-child { page-break-after: auto; break-after: auto; }
+
+  /* ---------- cover ---------- */
+  .cover {
+    padding: 0;
+    background:
+      radial-gradient(700px 380px at 92% -6%, rgba(37,99,235,.22) 0%, rgba(37,99,235,0) 60%),
+      linear-gradient(180deg, #f7f9fd 0%, #eef3fb 100%);
+  }
+  .cover-inner { position: relative; height: 100%; padding: 26mm 20mm 16mm; display: flex; flex-direction: column; }
+  .cover-mark { display: flex; align-items: center; gap: 10px; font-size: 9.6pt; letter-spacing: .16em; color: #64748b; }
+  .cover-icon {
+    width: 30px; height: 30px; border-radius: 9px;
+    background: linear-gradient(160deg, #3b82f6, #1d4ed8);
+    display: grid; place-items: center; font-weight: 800; color: #fff; font-size: 15pt;
+  }
+  .cover h1 { margin: 30mm 0 0; font-size: 32pt; line-height: 1.3; font-weight: 800; color: #0f172a; }
+  .cover .sub { margin-top: 6mm; font-size: 12.4pt; color: #475569; line-height: 1.8; max-width: 148mm; }
+  .cover .rule { width: 26mm; height: 3px; background: #2563eb; border-radius: 2px; margin: 11mm 0; }
+  .cover table { width: 100%; font-size: 9.4pt; margin-top: 2mm; }
+  .cover td { padding: 2.2mm 0; border-bottom: 1px solid #dde5f0; color: #334155; }
+  .cover td:first-child { color: #64748b; width: 30%; }
+  .cover .foot { margin-top: auto; font-size: 8.8pt; color: #7c8aa2; display: flex; justify-content: space-between; }
+
+  /* ---------- typography ---------- */
+  .kicker { font-size: 8.4pt; letter-spacing: .18em; color: #2563eb; font-weight: 700; margin: 0 0 2.4mm; }
+  h2 { margin: 0 0 3mm; font-size: 19pt; line-height: 1.34; font-weight: 800; color: #0f172a; }
+  h3 { margin: 0 0 1.8mm; font-size: 11.4pt; font-weight: 700; }
+  .lead { font-size: 9.8pt; color: #475569; margin: 0 0 4mm; line-height: 1.72; }
+  .muted { color: #64748b; }
+  .small { font-size: 8.8pt; line-height: 1.66; }
+  p { margin: 0 0 2.6mm; }
+
+  .purpose {
+    border: 1px solid #e2e9f4; background: #f7f9fd; border-radius: 10px;
+    padding: 3.2mm 4mm; margin: 0 0 4.2mm; font-size: 9.2pt; color: #3f4d63;
+  }
+  .purpose b { color: #1d4ed8; font-weight: 700; }
+
+  .note {
+    border-left: 3px solid #94a3b8; background: #fafbfd; border-radius: 0 8px 8px 0;
+    padding: 2.6mm 4mm; font-size: 8.8pt; color: #52627a; line-height: 1.66;
+  }
+  .note b { color: #334155; }
+
+  /* ---------- steps ---------- */
+  .steps { margin: 0 0 4mm; counter-reset: step; }
+  .step { display: flex; gap: 3.2mm; margin-bottom: 1.6mm; }
+  .step .n {
+    flex: none; width: 5.6mm; height: 5.6mm; border-radius: 50%; background: #e8f0ff;
+    color: #1d4ed8; font-size: 8.4pt; font-weight: 700; display: grid; place-items: center;
+    border: 1px solid #d2e1fb; margin-top: .4mm;
+  }
+  .step .body { flex: 1; }
+  .step .body b { font-size: 9.6pt; display: block; margin-bottom: .4mm; }
+  .step .body span { font-size: 8.9pt; color: #52627a; line-height: 1.6; }
+  .step .body code { font-size: .92em; }
+
+  /* ---------- cards ---------- */
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4.2mm; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3.4mm; }
+  .card { background: #fff; border: 1px solid #e6ecf6; border-radius: 11px; padding: 4mm 4.4mm 3.6mm; }
+  .card h4 { margin: 0 0 1.4mm; font-size: 10.2pt; }
+  .card p { margin: 0; font-size: 8.8pt; color: #52627a; line-height: 1.64; }
+  .card.soft { background: #f7f9fd; }
+  .tag-row { display: flex; flex-wrap: wrap; gap: 1.4mm; margin-top: 1.8mm; }
+  .tag {
+    font-size: 7.6pt; color: #1d4ed8; background: #eef4ff; border: 1px solid #dbe7ff;
+    border-radius: 99px; padding: .7mm 2.2mm; white-space: nowrap;
+  }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.9pt; }
+  th, td { text-align: left; padding: 2mm 2.8mm; border-bottom: 1px solid #e8edf5; vertical-align: top; }
+  th { font-size: 8pt; color: #64748b; font-weight: 700; background: #f7f9fd; }
+  tr:last-child td { border-bottom: none; }
+  td code { font-size: .94em; }
+
+  .figure { margin: 0 0 2mm; }
+  .figure img { display: block; border-radius: 8px; border: 1px solid #e3e9f2; }
+  .figure .cap { font-size: 7.8pt; color: #8a98ad; margin-top: 1.4mm; }
+
+  .foot {
+    position: absolute; left: 16mm; right: 16mm; bottom: 6.4mm;
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 7.5pt; color: #a2aec2; border-top: 1px solid #eef2f8; padding-top: 2mm;
+  }
+  .foot b { color: #64748b; font-weight: 600; }
+
+  .toc-row {
+    display: flex; align-items: baseline; gap: 3mm; padding: 2mm 0;
+    border-bottom: 1px solid #eef2f8; font-size: 10pt;
+  }
+  .toc-row .idx { color: #2563eb; font-weight: 800; width: 10mm; font-size: 9pt; }
+  .toc-row .name { font-weight: 600; }
+  .toc-row .desc { color: #8492a8; font-size: 8.4pt; margin-left: auto; }
+
+  code {
+    font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    background: #f1f5fa; border: 1px solid #e5ebf4; border-radius: 3px;
+    padding: 0 1mm; font-size: .9em; color: #1e3a5f;
+  }
+  .codeblock {
+    background: #f7f9fd; border: 1px solid #e6ecf6; border-radius: 8px; padding: 3mm 4mm;
+    font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    font-size: 8pt; line-height: 1.8; color: #24344d;
+  }
+
+  /* ---------- printed dictation sheet preview ---------- */
+  .sheet-preview {
+    width: 53mm; background: #fff; border: 1px solid #dbe3ef; border-radius: 3px;
+    box-shadow: 0 6px 16px rgba(15,23,42,.10); padding: 3.6mm 4mm 2.8mm;
+  }
+  .sheet-preview .t { text-align: center; font-weight: 800; font-size: 8.4pt; color: #111827; }
+  .sheet-preview .s { text-align: center; font-size: 4.8pt; color: #6b7280; margin: .6mm 0 2mm; }
+  .sheet-preview .r { display: flex; align-items: baseline; gap: 1.2mm; padding: .55mm 0; border-bottom: 1px dotted #eef2f8; }
+  .sheet-preview .r .w { width: 3.4mm; font-size: 5.2pt; color: #9aa4b2; }
+  .sheet-preview .r b { font-size: 6.8pt; color: #0f172a; }
+  .sheet-preview .r .p { font-size: 4.8pt; color: #6b7280; }
+  .sheet-preview .r .m { margin-left: auto; font-size: 5.4pt; color: #374151; text-align: right; }
+</style>
+</head>
+<body>
+
+<!-- ============================ 1 封面 ============================ -->
+<section class="page cover">
+  <div class="cover-inner">
+    <div class="cover-mark"><span class="cover-icon">E</span> ENGHELPER</div>
+
+    <h1>使用说明书</h1>
+    <div class="rule"></div>
+    <p class="sub">查词、AI 翻译、手写建库、词库管理、记词打卡与多端同步的功能说明和操作步骤。</p>
+
+    <table style="margin-top:10mm">
+      <tr><td>适用版本</td><td>桌面版 1.1.2 · 手机版 2.4.1（versionCode 69）</td></tr>
+      <tr><td>适用平台</td><td>Linux（Fedora / Debian）、Windows 10/11、Android 10+</td></tr>
+      <tr><td>离线能力</td><td>查词、OCR 识别、词库、记词、打卡</td></tr>
+      <tr><td>需联网</td><td>AI 翻译、云端 OCR、账户同步（均默认关闭或可选）</td></tr>
+    </table>
+
+    <div class="foot"><span>EngHelper 使用说明书</span><span>2026 年 12 月</span></div>
+  </div>
+</section>
+
+<!-- ============================ 2 目录 ============================ -->
+<section class="page">
+  <p class="kicker">CONTENTS</p>
+  <h2>目录</h2>
+
+  <div class="toc">
+    <div class="toc-row"><span class="idx">1</span><span class="name">安装与启动</span><span class="desc">四端安装、数据位置、首次运行</span></div>
+    <div class="toc-row"><span class="idx">2</span><span class="name">界面结构</span><span class="desc">标签页、设置入口、状态提示</span></div>
+    <div class="toc-row"><span class="idx">3</span><span class="name">查词</span><span class="desc">四种匹配模式、词形还原、模糊纠错</span></div>
+    <div class="toc-row"><span class="idx">4</span><span class="name">AI 翻译</span><span class="desc">服务商配置、双向翻译、生词表</span></div>
+    <div class="toc-row"><span class="idx">5</span><span class="name">手写建库（OCR）</span><span class="desc">图片识别、词组候选、补充单词</span></div>
+    <div class="toc-row"><span class="idx">6</span><span class="name">从手写笔记到可打印的默写纸</span><span class="desc">生成词表、三种格式、打印设置</span></div>
+    <div class="toc-row"><span class="idx">7</span><span class="name">词库管理</span><span class="desc">新建导入、批量建库、掌握状态、导出</span></div>
+    <div class="toc-row"><span class="idx">8</span><span class="name">记词</span><span class="desc">全屏练习、判定规则、结束统计</span></div>
+    <div class="toc-row"><span class="idx">9</span><span class="name">打卡</span><span class="desc">抽词规则、跨轮去重、打卡日历</span></div>
+    <div class="toc-row"><span class="idx">10</span><span class="name">账户与同步</span><span class="desc">注册登录、增量同步、冲突处理</span></div>
+    <div class="toc-row"><span class="idx">11</span><span class="name">设置项说明</span><span class="desc">各分区作用与默认值</span></div>
+    <div class="toc-row"><span class="idx">12</span><span class="name">教师版</span><span class="desc">与标准版的差异、安装方式</span></div>
+    <div class="toc-row"><span class="idx">13</span><span class="name">数据、备份与隐私</span><span class="desc">文件位置、格式、上传范围</span></div>
+    <div class="toc-row"><span class="idx">14</span><span class="name">常见问题</span><span class="desc">查不到词、识别不准、同步失败等</span></div>
+  </div>
+
+  <h3 style="margin-top:8mm">桌面版与手机版差异</h3>
+  <table style="margin-top:2.5mm">
+    <thead><tr><th style="width:18%">项目</th><th style="width:41%">桌面版</th><th>手机版</th></tr></thead>
+    <tbody>
+      <tr><td>界面</td><td>PyQt6 原生窗口，鼠标与键盘操作</td><td>WebView 单页界面，触屏操作</td></tr>
+      <tr><td>词典</td><td>完整 ECDICT，77 万词条，全离线</td><td>内置 50,471 词；查不到时可用云端词库兜底</td></tr>
+      <tr><td>单词库</td><td><code>data/wordbooks/*.json</code>，一词库一文件</td><td>应用私有目录 <code>enghelper.json</code>，多词库在同一状态文件中</td></tr>
+      <tr><td>导入导出</td><td>JSON / CSV</td><td>JSON（与桌面版互通）</td></tr>
+      <tr><td>OCR</td><td>本地 PP-OCRv6_tiny，可拖入多图</td><td>相册/拍照 → 裁剪 → 本地模型或百度云端</td></tr>
+      <tr><td>设置入口</td><td>标签栏右上角齿轮，整页打开</td><td>顶栏右上角齿轮，整页打开</td></tr>
+    </tbody>
+  </table>
+
+  <div class="foot"><span>EngHelper 使用说明书</span><span><b>2</b> / 15</span></div>
+</section>
+
+<!-- ============================ 3 安装 ============================ -->
+<section class="page">
+  <p class="kicker">第 1 章</p>
+  <h2>安装与启动</h2>
+
+  <div class="purpose"><b>用途：</b>把 EngHelper 安装到对应设备并完成首次启动。安装后无需任何配置即可查词和识别；AI 翻译与同步需要后续在设置中填写。</div>
+
+  <h3>1.1 Linux 桌面</h3>
+  <div class="codeblock" style="margin:2mm 0 2.5mm">
+    <span class="muted"># Fedora / RHEL</span><br>
+    sudo dnf upgrade ./dist/enghelper-1.1.2-1.fc45.x86_64.rpm<br><br>
+    <span class="muted"># Debian / Ubuntu</span><br>
+    sudo apt install ./dist/enghelper_1.1.2_all.deb
+  </div>
+  <div class="steps">
+    <div class="step"><span class="n">1</span><div class="body"><b>安装</b><span>用上面的命令安装，或双击安装包由系统软件中心处理。</span></div></div>
+    <div class="step"><span class="n">2</span><div class="body"><b>启动</b><span>应用菜单中打开「EngHelper」，或执行 <code>enghelper</code>。需要系统 PyQt6，pip 版 PyQt6 可能导致崩溃。</span></div></div>
+    <div class="step"><span class="n">3</span><div class="body"><b>配置（可选）</b><span>默认读取项目根目录的 <code>config.json</code>；也可用 <code>enghelper --config 路径</code> 指定。</span></div></div>
+  </div>
+
+  <h3 style="margin-top:4mm">1.2 Windows</h3>
+  <div class="steps">
+    <div class="step"><span class="n">1</span><div class="body"><b>解压并运行</b><span>使用免安装目录版，双击 <code>EngHelper.exe</code>；或运行 Inno Setup 安装包。</span></div></div>
+    <div class="step"><span class="n">2</span><div class="body"><b>数据目录</b><span>配置与词库写入用户目录，与 Linux 版格式相同，可直接拷贝互导。</span></div></div>
+  </div>
+
+  <h3 style="margin-top:4mm">1.3 Android 手机</h3>
+  <div class="steps">
+    <div class="step"><span class="n">1</span><div class="body"><b>安装 APK</b><span>学生版 <code>EngHelper-2.4.1.apk</code>；教师版 <code>EngHelper-Teacher-2.4.1.apk</code>。两者包名不同，可同时安装。</span></div></div>
+    <div class="step"><span class="n">2</span><div class="body"><b>允许安装未知来源</b><span>按系统提示允许本次安装。覆盖安装同版本号不会清除数据。</span></div></div>
+    <div class="step"><span class="n">3</span><div class="body"><b>首次启动</b><span>内置词典与离线 OCR 模型随包提供，不联网即可查词、拍照识别。</span></div></div>
+  </div>
+
+  <h3 style="margin-top:4mm">1.4 首次运行检查</h3>
+  <table style="margin-top:2mm">
+    <tbody>
+      <tr><td style="width:30%"><b>查词</b></td><td>在查词页输入 <code>abandon</code> 回车，应出现音标、释义与考试标签</td></tr>
+      <tr><td><b>识别</b></td><td>「识别」页添加一张单词照片，点「开始识别」应出现候选词</td></tr>
+      <tr><td><b>词库</b></td><td>状态栏应显示「当前词库：默认词库」及词条数</td></tr>
+    </tbody>
+  </table>
+
+  <div class="foot"><span>EngHelper 使用说明书</span><span><b>3</b> / 15</span></div>
+</section>
+
+<!-- ============================ 4 界面 ============================ -->
+<section class="page">
+  <p class="kicker">第 2 章</p>
+  <h2>界面结构</h2>
+
+  <div class="purpose"><b>用途：</b>说明主界面各区域和入口位置，便于后续章节定位操作。</div>
+
+  <img src="../screenshots/01_lookup.png" style="width:150mm;display:block;border-radius:8px;border:1px solid #e3e9f2" alt="主界面">
+  <div class="figure" style="margin-top:1.4mm"><span class="cap">图 2-1　桌面版主界面（查词页）</span></div>
+
+  <table style="margin-top:2mm">
+    <thead><tr><th style="width:22%">区域</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><b>标签栏</b></td><td>顶部四个标签：查词、AI 翻译、手写建库、单词库；右侧依次为齿轮（设置）、最小化、最大化、关闭</td></tr>
+      <tr><td><b>状态栏</b></td><td>窗口底部：当前词库名与词条数；右侧显示词典来源（如 <code>ECDICT 770,614 词条 · 离线</code>）</td></tr>
+      <tr><td><b>设置页</b></td><td>点齿轮或按 <code>Ctrl+,</code> 整页打开；左侧分区导航，返回箭头或 <code>Esc</code> 回到原标签页</td></tr>
+      <tr><td><b>手机版</b></td><td>底部四个标签（查词 / AI 翻译 / 识别 / 词库），顶栏右侧齿轮进入设置；状态栏信息合并到顶栏副标题</td></tr>
+    </tbody>
+  </table>
+
+  <h3 style="margin-top:5mm">2.1 通用操作</h3>
+  <table style="margin-top:2mm">
+    <tbody>
+      <tr><td style="width:30%"><b>返回 / 关闭</b></td><td>设置页左上角箭头、<code>Esc</code> 或手机返回键；弹层点遮罩空白处关闭</td></tr>
+      <tr><td><b>大词库表格</b></td><td>首次只加载 300 行，滚动到底部自动追加下一批</td></tr>
+      <tr><td><b>键盘</b></td><td>查词框回车即查；翻译框 <code>Ctrl+Enter</code> 发送</td></tr>
+    </tbody>
+  </table>
+
+  <div class="note" style="margin-top:5mm"><b>注意：</b>窗口为自绘标题栏（无系统标题栏）。最大化 / 还原 / 平铺时圆角与阴影会自动切换；KWin 之外的桌面环境会回退到自绘阴影，功能不受影响。</div>
+
+  <div class="foot"><span>EngHelper 使用说明书</span><span><b>4</b> / 15</span></div>
+</section>
+
+<!-- ============================ 5 查词 ============================ -->
+<section class="page">
+  <p class="kicker">第 3 章</p>
+  <h2>查词</h2>
+
+  <div class="purpose"><b>用途：</b>输入英文或中文，查询音标、词性、释义、考试标签与词频，并可一键加入当前词库。</div>
+
+  <div class="steps" style="display: grid; grid-template-columns: 1fr 1fr; gap: 2mm 7mm; margin-bottom: 3mm">
+    <div class="step"><span class="n">1</span><div class="body"><b>输入</b><span>输入英文或中文，或粘贴原文片段，回车查询。</span></div></div>
+    <div class="step"><span class="n">2</span><div class="body"><b>选择匹配模式</b><span>默认前缀，可切精确 / 包含 / 模糊；中文自动走释义检索。</span></div></div>
+    <div class="step"><span class="n">3</span><div class="body"><b>查看结果</b><span>按常用度排序、精确词形置顶；每行含音标、词性、释义与标签。</span></div></div>
+    <div class="step"><span class="n">4</span><div class="body"><b>加入词库</b><span>点行尾「+」；已在库的显示绿色对勾并禁用按钮。</span></div></div>
+  </div>
+
+  <div style="display:flex;gap:4mm;align-items:flex-start;margin:1mm 0 2.5mm">
+    <img src="../screenshots/01_lookup.png" style="width:96mm;border-radius:8px;border:1px solid #e3e9f2" alt="桌面查词">
+    <img src="../mobile-screenshots/01-lookup.png" style="width:34mm;border-radius:8px;border:1px solid #e3e9f2" alt="手机查词">
+  </div>
+  <div class="figure"><span class="cap">图 3-1　桌面版（左）与手机版（右）查词结果；手机版顶部显示离线词典词条数</span></div>
+
+  <h3 style="margin-top:3.5mm">3.1 匹配模式</h3>
+  <table style="margin-top:2mm">
+    <thead><tr><th style="width:16%">模式</th><th style="width:48%">规则</th><th>示例</th></tr></thead>
+    <tbody>
+      <tr><td><b>前缀</b></td><td>以输入开头的词条，按常用度排序</td><td><code>aban</code> → abandon</td></tr>
+      <tr><td><b>精确</b></td><td>仅完全匹配；大小写不敏感</td><td><code>run</code> → run</td></tr>
+      <tr><td><b>包含</b></td><td>词条中包含该字符串</td><td><code>band</code> → abandon</td></tr>
+      <tr><td><b>模糊</b></td><td>BK-tree 编辑距离匹配，含相邻换位；结果按距离、词频、公共前缀排序</td><td><code>recieve</code> → receive</td></tr>
+    </tbody>
+  </table>
+
+  <h3 style="margin-top:4mm">3.2 自动回退规则</h3>
+  <table style="margin-top:2mm">
+    <tbody>
+      <tr><td style="width:22%"><b>词形还原</b></td><td>按后缀规则（<code>-ies/-ed/-ing/-ly</code> 等）回退，再沿 lemma 取原形，如 <code>running → run</code></td></tr>
+      <tr><td><b>拼写建议</b></td><td>无结果时显示「猜你想找」，候选来自模糊索引，点击打开词卡</td></tr>
+      <tr><td><b>中文反查</b></td><td>按义项位置与词频排序，输入「放弃」时 <code>abandon</code> 排第一</td></tr>
+    </tbody>
+  </table>
+
+
+  <div class="foot"><span>EngHelper 使用说明书</span><span><b>5</b> / 15</span></div>
+</section>
+
+<!-- ============================ 6 翻译 ============================ -->
+<section class="page">
+  <p class="kicker">第 4 章</p>
+  <h2>AI 翻译</h2>
+
+  <div class="purpose"><b>用途：</b>整段英译中或中译英；译文以 Markdown 渲染，并自动列出其中的生词，可勾选加入词库。</div>
+
+  <h3>4.1 前置配置</h3>
+  <div class="steps">
+    <div class="step"><span class="n">1</span><div class="body"><b>打开设置</b><span>设置 → AI 服务，选择服务商：DeepSeek、OpenCode Go，或自定义 OpenAI 兼容接口。</span></div></div>
+    <div class="step"><span class="n">2</span><div class="body"><b>填写接口与 Key</b><span>自定义服务需填 Chat 地址与 API Key；模型名可手填，或点「刷新模型」拉取。</span></div></div>
+  </div>
+
+  <h3 style="margin-top:3mm">4.2 翻译步骤</h3>
+  <div class="steps">
+    <div class="step"><span class="n">1</span><div class="body"><b>选服务与方向</b><span>顶部选择服务商与模型；用「翻译方向」切换英→中或中→英，选择会被记住。</span></div></div>
+    <div class="step"><span class="n">2</span><div class="body"><b>输入内容</b><span>粘贴文字，或点「图片识别」选择手写/印刷照片，OCR 结果自动填入输入框。</span></div></div>
+    <div class="step"><span class="n">3</span><div class="body"><b>翻译</b><span>按 <code>Ctrl+Enter</code>（手机为「翻译」按钮）发送；输入框右上角实时显示词数。</span></div></div>
+    <div class="step"><span class="n">4</span><div class="body"><b>处理生词表</b><span>译文下方自动列出单词并查好释义，默认全选；取消勾选不需要的词，点「加入选中单词」入库。</span></div></div>
+  </div>
+
+  <img src="../screenshots/02_translate.png" style="width:108mm;display:block;border-radius:8px;border:1px solid #e3e9f2" alt="AI 翻译">
+  <div class="figure" style="margin-top:1.4mm"><span class="cap">图 4-1　桌面版 AI 翻译：上方输入，中间译文，下方生词表</span></div>
+
+  <h3 style="margin-top:3.5mm">4.3 参数说明</h3>
+  <table style="margin-top:2mm">
+    <tbody>
+      <tr><td style="width:26%"><b>翻译方向</b></td><td>英 → 中取原文生词；中 → 英取译文英文词与要点</td></tr>
+      <tr><td><b>提示词</b></td><td>设置 → 通用 可覆盖；留空按方向使用默认值</td></tr>
+      <tr><td><b>网络</b></td><td>支持 HTTP 代理与超时；失败时显示中文提示</td></tr>
+    </tbody>
+  </table>
+
+  <div class="note" style="margin-top:4mm"><b>注意：</b>AI 翻译需要联网并消耗所填 Key 的额度；翻译文本会上传到所选服务商，不经过 EngHelper 自己的服务器。</div>
+
+  <div class="foot"><span>EngHelper 使用说明书</span><span><b>6</b> / 15</span></div>
+</section>
+
+<!-- ============================ 7 OCR ============================ -->
+<section class="page">
+  <p class="kicker">第 5 章</p>
+  <h2>手写建库（OCR）</h2>
+
+  <div class="purpose"><b>用途：</b>识别手写或印刷单词照片，匹配释义后勾选加入词库；也可把识别结果导出为词表。</div>
+
+  <div class="steps">
+    <div class="step"><span class="n">1</span><div class="body"><b>添加图片</b><span>点「添加图片」或把 JPG / PNG / BMP / WEBP 拖进窗口，支持一次多张。</span></div></div>
+    <div class="step"><span class="n">2</span><div class="body"><b>选择识别引擎</b><span>默认「本地 PP-OCRv6（离线）」；启用云端后出现百度手写 / 印刷体选项。</span></div></div>
+    <div class="step"><span class="n">3</span><div class="body"><b>开始识别</b><span>二值化 → 切行 → 倾角校正 → ONNX 推理 → CTC 解码 → 拆词去重 → 匹配词典。</span></div></div>
+    <div class="step"><span class="n">4</span><div class="body"><b>勾选候选</b><span>词组在上、单词在下；新词默认勾选，「已在词库」「未收录」不可选。</span></div></div>
+    <div class="step"><span class="n">5</span><div class="body"><b>补充单词</b><span>识别不准时，在底部「补充单词」用空格或逗号分隔手输，直接查词并加入。</span></div></div>
+    <div class="step"><span class="n">6</span><div class="body"><b>生成词表</b><span>把结果转成标准词形、合并重复，可选词性、释义、打乱顺序，导出 Word / Excel / TXT。</span></div></div>
+  </div>
+
+  <img src="../screenshots/03_ocr.png" style="width:98mm;display:block;border-radius:8px;border:1px solid #e3e9f2" alt="手写建库">
+  <div class="figure" style="margin-top:1.4mm"><span class="cap">图 5-1　桌面版手写建库：左侧图片列表，中间识别结果，底部补充单词</span></div>
+
+  <h3 style="margin-top:3mm">5.1 识别引擎对比</h3>
+  <table style="margin-top:2mm">
+    <thead><tr><th style="width:18%">项目</th><th style="width:41%">本地 PP-OCRv6_tiny</th><th>百度云端 OCR</th></tr></thead>
+    <tbody>
+      <tr><td>网络</td><td>不需要</td><td>需要</td></tr>
+      <tr><td>速度</td><td>约 0.3 秒 / 张</td><td>取决于网络与服务端</td></tr>
+      <tr><td>准确率</td><td>IAM 手写集约 92% 字符（无语言模型）</td><td>手写专用接口，通常更高</td></tr>
+      <tr><td>费用</td><td>无</td><td>消耗百度 OCR 额度</td></tr>
+      <tr><td>默认状态</td><td>启用</td><td>关闭，需填 Key 后开启</td></tr>
+    </tbody>
+  </table>
+
+  <div class="note" style="margin-top:3mm"><b>注意：</b>词组候选来自 <code>data/phrases/</code>（16,951 条词组、9,342 条变形映射）；缺少时只是不显示词组，不影响识别与启动。</div>
+
+  <div class="foot"><span>EngHelper 使用说明书</span><span><b>7</b> / 15</span></div>
+</section>
+
+<!-- ============================ 8 默写纸 ============================ -->
+<section class="page" style="padding-top:13mm">
+  <p class="kicker">第 6 章</p>
+  <h2>从手写笔记到可打印的默写纸</h2>
+
+  <div class="purpose"><b>用途：</b>把手写笔记识别出的单词整理成标准词形，导出为可直接打印的 Word 默写纸、Excel 三列表或 TXT 词表。</div>
+
+  <div class="steps">
+    <div class="step"><span class="n">1</span><div class="body"><b>识别并勾选</b><span>按第 5 章拍照或拖图，勾选要保留的单词；重复词形自动合并。</span></div></div>
+    <div class="step"><span class="n">2</span><div class="body"><b>生成词表</b><span>点「生成词表」，按需勾选词性 / 释义 / 打乱顺序，改选项自动重生成。</span></div></div>
+    <div class="step"><span class="n">3</span><div class="body"><b>选格式导出</b><span>点「导出」选 Word / Excel / TXT；手机保存或分享，桌面写入目录。</span></div></div>
+    <div class="step"><span class="n">4</span><div class="body"><b>打印</b><span>A4、100% 比例打印；Word 版双倍行距，可直接在行间默写。</span></div></div>
+  </div>
+
+  <div style="display:flex;gap:5mm;align-items:flex-start;margin:1mm 0 2.5mm">
+    <img src="../mobile-screenshots/09-wordlist.png" style="width:30mm;border-radius:8px;border:1px solid #e3e9f2" alt="识别词表">
+    <div class="sheet-preview">
+      <div class="t">识别词表</div>
+      <div class="s">11 个单词 · 2026-12-07 18:03:21</div>
+      <div class="r"><span class="w">1.</span><b>benefit</b><span class="p">n. / vt. / vi.</span><span class="m">利益，好处</span></div>
+      <div class="r"><span class="w">2.</span><b>curious</b><span class="p">a.</span><span class="m">好奇的，求知的</span></div>
+      <div class="r"><span class="w">3.</span><b>delicate</b><span class="p">a.</span><span class="m">细致优雅的，微妙的</span></div>
+      <div class="r"><span class="w">4.</span><b>enormous</b><span class="p">a.</span><span class="m">巨大的，庞大的</span></div>
+      <div class="r"><span class="w">5.</span><b>fragile</b><span class="p">a.</span><span class="m">易碎的，脆的</span></div>
+      <div class="r"><span class="w">6.</span><b>generous</b><span class="p">a.</span><span class="m">慷慨的，大量的</span></div>
+      <div class="r"><span class="w">7.</span><b>genuine</b><span class="p">a.</span><span class="m">真正的，诚恳的</span></div>
+      <div class="r"><span class="w">8.</span><b>hesitate</b><span class="p">vi.</span><span class="m">犹豫，迟疑</span></div>
+      <div class="r"><span class="w">9.</span><b>abandon</b><span class="p">vt.</span><span class="m">放弃，抛弃</span></div>
+      <div class="r"><span class="w">10.</span><b>ambition</b><span class="p">n.</span><span class="m">雄心，抱负</span></div>
+    </div>
+  </div>
+  <div class="figure"><span class="cap">图 6-1　左：手机端「识别词表」；右：导出的 Word 版式（A4、无表格、双倍行距，单词 16pt 加粗）</span></div>
+
+  <h3 style="margin-top:3mm">6.1 三种导出格式</h3>
+  <table style="margin-top:2mm">
+    <thead><tr><th style="width:19%">格式</th><th>版式与用途</th></tr></thead>
+    <tbody>
+      <tr><td><b>Word</b> <code>.docx</code></td><td>A4、页边距 2 cm、无表格；每行「编号 + 单词（16 pt 加粗）+ 词性（12 pt 灰）+ 释义（14 pt）」，双倍行距，用于打印默写或继续编辑</td></tr>
+      <tr><td><b>Excel</b> <code>.xlsx</code></td><td>单词 / 词性 / 释义 三列，列宽已设好；便于排序筛选或用表格软件打印</td></tr>
+      <tr><td><b>TXT</b> <code>.txt</code></td><td>每行一个标准词形；用于导入其他工具或粘贴到别处</td></tr>
+    </tbody>
+  </table>
+
+  <h3 style="margin-top:3.5mm">6.2 词表选项</h3>
+  <div class="card soft" style="margin-top:2mm;padding:3.4mm 4mm 3mm">
+    <p style="margin:0;font-size:8.9pt;line-height:1.85;color:#3f4d63">
+      <b>包含词性</b>：输出 <code>n.</code> / <code>vt.</code> / <code>a.</code> 等词性列　
+      <b>包含中文释义</b>：输出释义列，长释义取首行　
+      <b>打乱顺序</b>：随机排列，只影响本次导出，不改词库顺序　
+      <b>包含已掌握</b>：仅词库导出时出现，关闭后只导出未掌握的词
+    </p>
+  </div>
+
+  <div class="note" style="margin-top:3mm"><b>注意：</b>词表只导出、不修改词库；识别结果按标准词形合并重复，导出的 <code>.docx</code> / <code>.xlsx</code> / <code>.txt</code> 可再次导入。</div>
+
+  <div class="foot"><span>EngHelper 使用说明书</span><span><b>8</b> / 15</span></div>
+</section>
+
+<!-- ============================ 8 词库 ============================ -->
+<section class="page">
+  <p class="kicker">第 7 章</p>
+  <h2>词库管理</h2>
+
+  <div class="purpose"><b>用途：</b>同时维护多个词库，导入导出、按考试词表批量创建、筛选排序与掌握状态管理。</div>
+
+  <h3>6.1 常用操作</h3>
+  <table style="margin-top:2mm">
+    <thead><tr><th style="width:20%">操作</th><th>入口与说明</th></tr></thead>
+    <tbody>
+      <tr><td><b>切换</b></td><td>词库页下拉框选择「当前词库」；状态栏显示名称与词条数</td></tr>
+      <tr><td><b>新建</b></td><td>输入名称；可多选四级 / 六级 / 中考 / 高考合并写入，或创建空库</td></tr>
+      <tr><td><b>导入</b></td><td>选择 JSON 文件；校验 <code>format</code> 字段，拒绝非词库 JSON</td></tr>
+      <tr><td><b>导出</b></td><td>当前词库导出 JSON / CSV；「词表」另可导出 Word / Excel / TXT</td></tr>
+      <tr><td><b>改名 / 删除</b></td><td>词库名旁的菜单操作；删除前有确认提示</td></tr>
+      <tr><td><b>筛选 / 掌握</b></td><td>按单词或释义过滤、按掌握状态筛选、按时间或字母排序；选中后标「已掌握」，双击行看释义、写备注、删除单词</td></tr>
+    </tbody>
+  </table>
+
+  <img src="../screenshots/04_wordbook.png" style="width:110mm;display:block;border-radius:8px;border:1px solid #e3e9f2;margin-top:4mm" alt="词库页">
+  <div class="figure" style="margin-top:1.4mm"><span class="cap">图 6-1　桌面版词库页：分页渲染、掌握筛选、批量操作</span></div>
+
+  <h3 style="margin-top:3.5mm">6.2 批量建库可选词表</h3>
+  <table style="margin-top:2mm">
+    <thead><tr><th style="width:16%">词表</th><th style="width:20%">词数</th><th>来源与包含关系</th></tr></thead>
+    <tbody>
+      <tr><td>中考</td><td>1,749</td><td>《义务教育英语课程标准（2022 年版）》三级词汇＋附录</td></tr>
+      <tr><td>高考</td><td>3,278</td><td>《普通高中英语课程标准》3,100 词，含义务教育阶段词</td></tr>
+      <tr><td>四级</td><td>6,288</td><td>2016 官方大纲</td></tr>
+      <tr><td>六级</td><td>8,006</td><td>累计口径，已包含四级词</td></tr>
+    </tbody>
+  </table>
+
+
+  <div class="foot"><span>EngHelper 使用说明书</span><span><b>9</b> / 15</span></div>
+</section>
+
+<!-- ============================ 9 记词 ============================ -->
+<section class="page">
+  <p class="kicker">第 8 章</p>
+  <h2>记词</h2>
+
+  <div class="purpose"><b>用途：</b>对当前词库的未掌握单词做全屏自测，答对后自动标记已掌握。</div>
+
+  <div class="steps">
+    <div class="step"><span class="n">1</span><div class="body"><b>进入</b><span>词库页词库名旁的「记词」按钮，进入全屏练习；只取当前词库的未掌握单词。</span></div></div>
+    <div class="step"><span class="n">2</span><div class="body"><b>选择方式</b><span>「记英文」看中文释义回忆单词与音标；「记中文」看单词与音标回忆释义。可勾选「显示词性」。</span></div></div>
+    <div class="step"><span class="n">3</span><div class="body"><b>作答</b><span>底部先显示「我忘了 / 我记得」；点「我记得」后变为「记错了 / 记对了」。</span></div></div>
+    <div class="step"><span class="n">4</span><div class="body"><b>判定</b><span>「记对了」把该词标记为已掌握；「记错了」保持未掌握。一轮内不重复出题。</span></div></div>
+    <div class="step"><span class="n">5</span><div class="body"><b>结束</b><span>显示本轮记住数与剩余未掌握数；剩余为 0 时「再来一轮」不可用。</span></div></div>
+  </div>
+
+  <div class="grid3" style="margin-top:2mm">
+    <div class="card soft"><h4>题目内容</h4><p>单词、音标、释义；可选词性、词频档（高 / 中 / 低）与考试标签。</p></div>
+    <div class="card soft"><h4>进度</h4><p>顶部进度条；右上角显示当前词库；左上角可随时退出，已作答的标记立即生效。</p></div>
+    <div class="card soft"><h4>未掌握占比</h4><p>词库页「未掌握」筛选旁显示百分比，随掌握状态实时更新。</p></div>
+  </div>
+
+  <h3 style="margin-top:5mm">7.1 判定与记录</h3>
+  <table style="margin-top:2mm">
+    <tbody>
+      <tr><td style="width:26%"><b>记对了</b></td><td>该词 <code>mastered = true</code>，下一轮不再出现</td></tr>
+      <tr><td><b>记错了</b></td><td>保持未掌握，本轮结束前不会重复；错词在打卡模式下另有统计</td></tr>
+      <tr><td><b>中途退出</b></td><td>普通记词不影响已标记状态；打卡模式下中途退出不计入当天打卡</td></tr>
+      <tr><td><b>词库全部掌握</b></td><td>记词页提示已完成，可到词库页重新筛选或拆分词库</td></tr>
+    </tbody>
+  </table>
+
+  <div class="note" style="margin-top:4mm"><b>注意：</b>记词是「自测 + 标记」，不强制答对才继续；是否算作掌握由你点「记对了 / 记错了」决定，不会因为停顿或超时自动判定。</div>
+
+  <div class="foot"><span>EngHelper 使用说明书</span><span><b>10</b> / 15</span></div>
+</section>
+
+<!-- ============================ 10 打卡 ============================ -->
+<section class="page">
+  <p class="kicker">第 9 章</p>
+  <h2>打卡</h2>
+
+  <div class="purpose"><b>用途：</b>按词库抽取固定数量的未掌握单词完成一轮练习，完成后记录当天打卡，并在账户页形成月历。</div>
+
+  <div class="steps">
+    <div class="step"><span class="n">1</span><div class="body"><b>进入打卡</b><span>词库页右下角蓝色圆形按钮（教师版没有此入口）。</span></div></div>
+    <div class="step"><span class="n">2</span><div class="body"><b>选词库与数量</b><span>左右滑动卡片切换词库（卡片显示未掌握数）；记词个数 1–500，默认 30。</span></div></div>
+    <div class="step"><span class="n">3</span><div class="body"><b>选择方式并开始</b><span>记英文或记中文；可勾选显示词性。</span></div></div>
+    <div class="step"><span class="n">4</span><div class="body"><b>作答与统计</b><span>与普通记词相同；完成后显示答对、未答对与正确率。</span></div></div>
+    <div class="step"><span class="n">5</span><div class="body"><b>查漏补缺</b><span>有错词时可只重记本轮错词；全部答对时该按钮显示为灰色「已全部掌握」。</span></div></div>
+  </div>
+
+  <div style="display:flex;gap:4mm;align-items:flex-start;margin:1mm 0 2.5mm">
+    <img src="../mobile-screenshots/22-checkin-start.png" style="width:38mm;border-radius:8px;border:1px solid #e3e9f2" alt="打卡开始">
+    <img src="../mobile-screenshots/27-checkin-stats.png" style="width:38mm;border-radius:8px;border:1px solid #e3e9f2" alt="本次统计">
+    <img src="../mobile-screenshots/12-settings-account.png" style="width:38mm;border-radius:8px;border:1px solid #e3e9f2" alt="打卡日历">
+  </div>
+  <div class="figure"><span class="cap">图 8-1　打卡开始页、本次统计、账户页打卡日历</span></div>
+
+  <h3 style="margin-top:3mm">8.1 抽词规则</h3>
+  <table style="margin-top:2mm">
+    <tbody>
+      <tr><td style="width:26%"><b>来源</b></td><td>只抽所选词库的未掌握单词；不足设定数量时全部抽出</td></tr>
+      <tr><td><b>去重</b></td><td>一轮内不重复；按「全部过一遍」为循环，完成前不重复抽已打卡的词</td></tr>
+      <tr><td><b>中途退出</b></td><td>不算打卡，也不计入循环进度</td></tr>
+      <tr><td><b>全部掌握后</b></td><td>卡片显示「已全部掌握 · 随机巩固」，从全部单词随机抽取，记错的词重新变回未掌握</td></tr>
+      <tr><td><b>计数</b></td><td>一轮统计结束后记录当天打卡；同一天再记一轮，词数累加</td></tr>
+    </tbody>
+  </table>
+
+  <div class="note" style="margin-top:3mm"><b>注意：</b>日历中蓝点 = 有打卡、绿点 = 当天全对、红点 = 未打卡；点击带明细的蓝点可看未记住的单词。错词明细只存本机。</div>
+
+  <div class="foot"><span>EngHelper 使用说明书</span><span><b>11</b> / 15</span></div>
+</section>
+
+<!-- ============================ 11 同步 ============================ -->
+<section class="page">
+  <p class="kicker">第 10 章</p>
+  <h2>账户与同步</h2>
+
+  <div class="purpose"><b>用途：</b>在多台设备之间同步词库、头像和打卡数量；默认关闭，可随时停用。</div>
+
+  <div class="steps">
+    <div class="step"><span class="n">1</span><div class="body"><b>注册或登录</b><span>设置 → 账户，连接内置服务器 <code>https://api.stushark.cn</code>。</span></div></div>
+    <div class="step"><span class="n">2</span><div class="body"><b>开启同步</b><span>设置 → 数据同步，打开开关；首次会先全量上传当前词库。</span></div></div>
+    <div class="step"><span class="n">3</span><div class="body"><b>自动进行</b><span>之后本地改动防抖后增量上传，定时拉取远端改动；同步完成后状态保持静止。</span></div></div>
+    <div class="step"><span class="n">4</span><div class="body"><b>关闭</b><span>关闭开关即停止上传与拉取，本地数据不受影响；重新开启后继续增量同步。</span></div></div>
+  </div>
+
+  <h3 style="margin-top:3mm">9.1 同步规则</h3>
+  <table style="margin-top:2mm">
+    <thead><tr><th style="width:24%">数据</th><th>规则</th></tr></thead>
+    <tbody>
+      <tr><td><b>词库词条</b></td><td>客户端按内容哈希成快照，只发送新增 / 修改的词条与删除墓碑；服务端逐行 LWW，按 <code>updated_at</code> 取较新版本</td></tr>
+      <tr><td><b>拉取</b></td><td>服务端为每行分配递增 <code>rev</code>，客户端用游标分页拉取</td></tr>
+      <tr><td><b>头像</b></td><td>emoji 或图片，随账户同步</td></tr>
+      <tr><td><b>打卡数量</b></td><td>同一天取较大值合并；错词明细不上传</td></tr>
+      <tr><td><b>账号安全</b></td><td>口令以 PBKDF2 摘要保存；连接使用内置 CA 固定的 HTTPS</td></tr>
+    </tbody>
+  </table>
+
+  <div class="grid2" style="margin-top:4mm">
+    <div class="card">
+      <h4>管理员</h4>
+      <p>管理员账号在「设置 → 管理员」中搜索云端 77 万词条，可新增或修改词条；保存后所有已登录设备都能查到。非管理员不显示该分区。</p>
+    </div>
+    <div class="card">
+      <h4>不登录的情况</h4>
+      <p>查词、翻译、识别、词库、记词、打卡全部可用；只是不能跨设备同步，打卡日历仅保存在本机。</p>
+    </div>
+  </div>
+
+  <div class="note" style="margin-top:4mm"><b>注意：</b>同步服务为自建单文件 Python + SQLite 服务，按账号隔离存储；不使用时可完全不登录，数据不会被上传。</div>
+
+  <div class="foot"><span>EngHelper 使用说明书</span><span><b>12</b> / 15</span></div>
+</section>
+
+<!-- ============================ 12 设置 ============================ -->
+<section class="page">
+  <p class="kicker">第 11 章</p>
+  <h2>设置项说明</h2>
+
+  <div class="purpose"><b>用途：</b>设置页按分区组织；账户、同步分区改动即时生效，其余分区需要点「保存设置」。</div>
+
+  <table style="margin-top:2mm">
+    <thead><tr><th style="width:20%">分区</th><th>主要设置项</th></tr></thead>
+    <tbody>
+      <tr><td><b>账户</b></td><td>注册 / 登录 / 退出、头像、打卡日历、删除账户；修改即时生效</td></tr>
+      <tr><td><b>数据同步</b></td><td>同步开关、服务器地址、账号状态、上次同步时间；修改即时生效</td></tr>
+      <tr><td><b>词典与数据</b></td><td>词库文件位置、词典版本、数据重建入口、字典管理</td></tr>
+      <tr><td><b>手写 OCR</b></td><td>本地 OCR 开关、百度 AppID / API Key / Secret Key、云端识别类型</td></tr>
+      <tr><td><b>AI 服务</b></td><td>服务商、Chat 地址、模型、Key、代理与超时、自定义服务增删</td></tr>
+      <tr><td><b>通用</b></td><td>翻译提示词、虚词过滤、默认翻译方向、记词显示词性等</td></tr>
+      <tr><td><b>帮助</b></td><td>版本、快捷键、数据位置与常见问题</td></tr>
+    </tbody>
+  </table>
+
+  <h3 style="margin-top:5mm">10.1 默认值与行为</h3>
+  <table style="margin-top:2mm">
+    <tbody>
+      <tr><td style="width:30%"><b>OCR 引擎</b></td><td>默认本地 PP-OCRv6_tiny；云端 OCR 默认关闭</td></tr>
+      <tr><td><b>同步</b></td><td>默认关闭，不登录也可正常使用</td></tr>
+      <tr><td><b>翻译方向</b></td><td>记住上次选择；提示词留空时使用内置</td></tr>
+      <tr><td><b>虚词过滤</b></td><td>默认开启，导出词表时过滤 a / the / of 等</td></tr>
+      <tr><td><b>保存</b></td><td>前四个配置分区显示「保存设置」；账户与同步分区不需要保存</td></tr>
+    </tbody>
+  </table>
+
+  <h3 style="margin-top:5mm">10.2 快捷键（桌面版）</h3>
+  <table style="margin-top:2mm">
+    <tbody>
+      <tr><td style="width:30%"><code>Ctrl+,</code></td><td>打开设置</td></tr>
+      <tr><td><code>Esc</code></td><td>关闭设置 / 弹层，回到原标签页</td></tr>
+      <tr><td><code>Ctrl+Enter</code></td><td>发送翻译</td></tr>
+      <tr><td><code>Enter</code></td><td>查词框内提交查询</td></tr>
+    </tbody>
+  </table>
+
+  <div class="foot"><span>EngHelper 使用说明书</span><span><b>13</b> / 15</span></div>
+</section>
+
+<!-- ============================ 13 教师版 ============================ -->
+<section class="page">
+  <p class="kicker">第 12 章</p>
+  <h2>教师版</h2>
+
+  <div class="purpose"><b>用途：</b>与学生版功能基本一致，去掉打卡相关入口，独立包名，可与学生版同时安装。</div>
+
+  <table style="margin-top:2mm">
+    <thead><tr><th style="width:34%">项目</th><th style="width:33%">学生版</th><th>教师版</th></tr></thead>
+    <tbody>
+      <tr><td>应用名</td><td>EngHelper</td><td>EngHelper 教师版</td></tr>
+      <tr><td>包名</td><td><code>com.enghelper.app</code></td><td><code>com.enghelper.app.teacher</code></td></tr>
+      <tr><td>查词 / 翻译 / OCR / 词库</td><td>✓</td><td>✓</td></tr>
+      <tr><td>记词（不打卡）</td><td>✓</td><td>✓</td></tr>
+      <tr><td>打卡入口与统计</td><td>✓</td><td>—</td></tr>
+      <tr><td>账户页打卡日历</td><td>✓</td><td>—</td></tr>
+      <tr><td>云端账户 / 同步 / 管理员</td><td>✓</td><td>✓</td></tr>
+      <tr><td>可同时安装</td><td colspan="2">两个包名不同，数据目录独立，互不影响</td></tr>
+    </tbody>
+  </table>
+
+  <h3 style="margin-top:5mm">11.1 安装与切换</h3>
+  <div class="steps">
+    <div class="step"><span class="n">1</span><div class="body"><b>安装</b><span>直接安装 <code>EngHelper-Teacher-2.4.1.apk</code>，与学生版可共存。</span></div></div>
+    <div class="step"><span class="n">2</span><div class="body"><b>启动</b><span>启动时清除本机的打卡统计；即使有旧打卡数据也不会显示。</span></div></div>
+    <div class="step"><span class="n">3</span><div class="body"><b>共享词表</b><span>导出 JSON 词库发给学生，学生在学生版中导入即得同一份词表。</span></div></div>
+  </div>
+
+  <h3 style="margin-top:4mm">11.2 构建（开发者）</h3>
+  <div class="codeblock" style="margin-top:2mm">
+    bash mobile/scripts/build_apk.sh --variant teacher<br>
+    <span class="muted"># 产物：dist/EngHelper-Teacher-2.4.1.apk</span>
+  </div>
+
+  <div class="note" style="margin-top:4mm"><b>注意：</b>两个版本由同一套前端代码构建，仅打包时切换 <code>variant.js</code> 中的变体标记；因此查词、翻译、识别、词库、同步的行为完全一致。</div>
+
+  <div class="foot"><span>EngHelper 使用说明书</span><span><b>14</b> / 15</span></div>
+</section>
+
+<!-- ============================ 14 数据与 FAQ ============================ -->
+<section class="page">
+  <p class="kicker">第 13 章 · 第 14 章</p>
+  <h2>数据、备份与常见问题</h2>
+
+  <h3>12.1 数据位置与格式</h3>
+  <table style="margin-top:2mm">
+    <thead><tr><th style="width:26%">数据</th><th style="width:38%">位置</th><th>是否上传</th></tr></thead>
+    <tbody>
+      <tr><td>桌面词库</td><td><code>data/wordbooks/*.json</code></td><td>仅在开启同步后</td></tr>
+      <tr><td>手机词库</td><td>应用私有目录 <code>enghelper.json</code></td><td>仅在开启同步后</td></tr>
+      <tr><td>打卡记录</td><td>本机；登录后合并到账户</td><td>数量上传，错词不上传</td></tr>
+      <tr><td>AI Key</td><td>本机 <code>config.json</code>（权限 0600）</td><td>否</td></tr>
+      <tr><td>照片原图</td><td>本机；仅云端 OCR 模式上传</td><td>仅云端 OCR 时</td></tr>
+      <tr><td>账户口令</td><td>服务端 PBKDF2 摘要</td><td>只传摘要</td></tr>
+    </tbody>
+  </table>
+
+  <h3 style="margin-top:4mm">12.2 备份与迁移</h3>
+  <div class="steps">
+    <div class="step"><span class="n">1</span><div class="body"><b>备份</b><span>桌面在词库页导出 JSON / CSV；手机导出 JSON。词库文件可手动复制备份。</span></div></div>
+    <div class="step"><span class="n">2</span><div class="body"><b>迁移</b><span>把导出的 JSON 在另一台设备导入即可；桌面与手机格式互通。</span></div></div>
+    <div class="step"><span class="n">3</span><div class="body"><b>升级</b><span>覆盖安装保留词库、设置、账户与打卡；本地存储格式在首次启动时自动迁移。</span></div></div>
+  </div>
+
+  <h3 style="margin-top:4mm">13 常见问题</h3>
+  <table style="margin-top:2mm">
+    <tbody>
+      <tr><td style="width:34%"><b>查不到某个词</b></td><td>换「模糊」模式；或确认手机是否为内置 50,471 词版本，可开启网络使用云端词库</td></tr>
+      <tr><td><b>手写识别不准</b></td><td>先看是否形近纠正/模糊匹配已给出候选；仍不对用「补充单词」手输，或在设置中切换云端 OCR</td></tr>
+      <tr><td><b>同步失败</b></td><td>检查网络与账号状态；设置 → 数据同步 中可查看上次同步时间与错误提示</td></tr>
+      <tr><td><b>AI 翻译报错</b></td><td>检查 Key、接口地址与代理；不同服务商的模型名不同，可点「刷新模型」重新获取</td></tr>
+      <tr><td><b>词库出现在别的设备</b></td><td>词库按账号同步；确认两台设备登录的是同一账号且同步已开启</td></tr>
+      <tr><td><b>升级后数据还在吗</b></td><td>在；覆盖安装不清除数据。跨大版本首次启动会迁移存储格式，建议先导出一次备用</td></tr>
+    </tbody>
+  </table>
+
+  <div class="note" style="margin-top:4mm"><b>说明：</b>本手册对应桌面版 1.1.2、手机版 2.4.1。功能与界面若与后续版本有出入，以软件内实际界面为准；版本与数据说明见仓库 <code>README.md</code>、<code>DATA.md</code>。</div>
+
+  <div class="foot"><span>EngHelper 使用说明书</span><span><b>15</b> / 15</span></div>
+</section>
+
+</body>
+</html>

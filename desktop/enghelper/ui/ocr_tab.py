@@ -23,8 +23,9 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from ..dictdb import extract_words
+from ..dictdb import STOPWORDS, extract_words
 from ..ocr import IMAGE_SUFFIXES, MODE_LABELS, BaiduOCRClient, OcrError
+from ..phrases import placeholder_phrase_hit
 from .context import SOURCE_MANUAL, SOURCE_OCR, AppContext
 from .widgets import CandidateTable, muted, show_error, status_label
 from .wordlist_dialog import WordListDialog
@@ -41,6 +42,15 @@ SECONDARY_BUTTON = (
     " border-radius: 6px; padding: 6px 14px; }"
     "QPushButton:hover { background: #f9fafb; border-color: #9ca3af; }"
 )
+
+
+def _plausible_hit(entry, word: str) -> bool:
+    """True when a dictionary hit really explains the OCR token."""
+    head = str(getattr(entry, "word", "") or "").lower()
+    token = str(word or "").lower()
+    if head == token or " " in head:
+        return True
+    return bool(getattr(entry, "matched_form", "") or getattr(entry, "lemma", ""))
 
 
 class OcrWorker(QThread):
@@ -416,6 +426,20 @@ class OcrTab(QWidget):
                         continue
                     seen_phrases.add(key)
                     phrase_hits.append(hit)
+                # Dictionary-style collocations ("pair sb with sth") keep the
+                # placeholders in the candidate even though the head phrase is
+                # "pair with".
+                for line in page:
+                    hit = placeholder_phrase_hit(
+                        phrase_index, getattr(line, "words", "") or ""
+                    )
+                    if hit is None:
+                        continue
+                    key = hit.word.lower()
+                    if key in seen_phrases:
+                        continue
+                    seen_phrases.add(key)
+                    phrase_hits.append(hit)
 
             rows: list[dict] = []
             seen: set[str] = set()
@@ -424,7 +448,43 @@ class OcrTab(QWidget):
                     continue
                 seen.add(word.lower())
                 entry = db.lookup(word)
+                if entry is not None and not _plausible_hit(entry, word):
+                    # lookup() also tries a stripped search key, which can map
+                    # a misread ("compoer") onto an unrelated short word
+                    # ("compo").  Only trust hits that are the word itself, an
+                    # inflected form, or a multi-word phrase.
+                    entry = None
                 if entry is None:
+                    # OCR often glues neighbouring words together
+                    # ("liveperformance"); recover the dictionary parts before
+                    # falling back to an English-only candidate.
+                    parts = db.split_compound(word)
+                    if parts:
+                        for part in parts:
+                            key = part.lower()
+                            if key in STOPWORDS:
+                                # Function words from the split ("prior to")
+                                # are noise in a personal wordbook.
+                                continue
+                            if key in seen:
+                                continue
+                            seen.add(key)
+                            sub = db.lookup(part)
+                            if sub is None:
+                                continue
+                            sub_in_book = bool(book and book.has(sub.word))
+                            rows.append(
+                                {
+                                    "word": sub.word,
+                                    "phonetic": sub.phonetic,
+                                    "translation": sub.translation,
+                                    "tag": sub.tag,
+                                    "status": "known" if sub_in_book else "new",
+                                    "checked": not sub_in_book,
+                                    "split_from": word,
+                                }
+                            )
+                        continue
                     rows.append(
                         {
                             "word": word,
@@ -433,6 +493,7 @@ class OcrTab(QWidget):
                             "tag": "",
                             "status": "missing",
                             "checked": False,
+                            "english_only": True,
                         }
                     )
                     continue
@@ -502,7 +563,9 @@ class OcrTab(QWidget):
         phrase_rows = result.get("phrase_rows") or []
         self.table.set_candidates(rows)
         self.phrase_table.set_candidates(phrase_rows)
-        new_count = sum(1 for row in rows if row.get("status") == "new")
+        new_count = sum(
+            1 for row in rows if row.get("status") in ("new", "missing")
+        )
         new_phrases = sum(1 for row in phrase_rows if row.get("status") == "new")
         message = (
             f"识别 {result['images']} 张图片、{result['lines']} 行文本，得到 "

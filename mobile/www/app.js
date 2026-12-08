@@ -83,6 +83,7 @@ until unless though although whether yet still even ever never always often some
 s t re ve ll d m o y ain don didn doesn isn wasn aren weren won couldn wouldn shouldn
 one two three four five six seven eight nine ten first second third another others anyone everyone
 someone something anything nothing everything somebody many little
+sb sth
 `.split(/\s+/).filter(Boolean));
 
 const AI_DEFAULTS = {
@@ -1110,7 +1111,7 @@ window.__handleBack = function () {
     return true;
   }
   if (Recite.open) {
-    Recite.close();
+    if (!Recite.back()) Recite.close();
     return true;
   }
   if (avatarCropOpen()) {
@@ -3172,8 +3173,9 @@ function renderThumbs() {
    shown while neither the images nor the current wordbook have changed. */
 function refreshOcrStats() {
   const count = $("#ocrCount");
-  const newCount = ocrCandidates.filter((row) => row.status === "new").length;
-  const fuzzyNew = ocrFuzzy.filter((row) => row.status === "new").length;
+  const addable = (row) => row.status === "new" || row.status === "missing";
+  const newCount = ocrCandidates.filter(addable).length;
+  const fuzzyNew = ocrFuzzy.filter(addable).length;
   if (count) count.textContent = ocrCandidates.length ? `${newCount} 个待加入` : "";
   const status = $("#ocrStatus");
   if (!status) return;
@@ -3620,8 +3622,49 @@ async function baiduOcr(token, base64) {
   }).filter((line) => line.text);
 }
 
+/* Local PP-OCRv6 is a small printed-text model: on cursive notes it can return
+   lines that are only half right.  When Baidu keys are configured and the local
+   result looks poor, retry once with the handwriting endpoint instead of showing
+   gibberish candidates. */
+const OCR_FALLBACK_QUALITY = 0.56;
+
+async function ocrLineQuality(lines) {
+  const words = [];
+  for (const line of lines || []) {
+    const text = typeof line === "string" ? line : (line && line.text) || "";
+    for (const match of String(text).matchAll(/[A-Za-z][A-Za-z'’\-]*/g)) {
+      const word = match[0].replace(/^[-'’]+|[-'’]+$/g, "");
+      if (word.length >= 2) words.push(word);
+    }
+  }
+  if (words.length < 4) return 0;
+  let known = 0;
+  for (const word of words) {
+    const lower = word.toLowerCase();
+    if (await dictHeadEntry(lower)) known += 1;
+    else if (await splitCompoundWord(lower)) known += 1;
+  }
+  return known / words.length;
+}
+
 async function recognizeWithEngine(base64) {
-  if (useLocalOcr()) return localOcr(base64);
+  if (useLocalOcr()) {
+    const lines = await localOcr(base64);
+    if (!baiduReady()) return lines;
+    const quality = await ocrLineQuality(lines);
+    if (quality >= OCR_FALLBACK_QUALITY) return lines;
+    try {
+      const token = await ocrAccessToken(false);
+      const cloud = await baiduOcr(token, base64);
+      if (cloud.length) {
+        toast("本地识别质量较低，已改用百度手写识别");
+        return cloud;
+      }
+    } catch (error) {
+      console.warn("cloud OCR fallback failed", error);
+    }
+    return lines;
+  }
   if (!baiduReady()) {
     throw new Error("本地 OCR 已关闭，且百度 OCR 未填写 API Key / Secret Key");
   }
@@ -3946,6 +3989,30 @@ function phraseEntryFor(tokens) {
   return map.get(normalized) || null;
 }
 
+const PLACEHOLDER_TOKENS = new Set([
+  "sb", "sth", "sbs", "sths", "sb's", "sth's", "somebody", "something",
+]);
+
+/* Dictionary-style collocations keep their placeholders ("pair sb with sth").
+   Drop sb/sth, look up the reduced phrase ("pair with") and keep the written
+   form so the whole collocation can go into the wordbook. */
+function placeholderPhraseHit(text) {
+  const tokens = phraseTokens(text);
+  if (tokens.length < 2 || !tokens.some((token) => PLACEHOLDER_TOKENS.has(token))) {
+    return null;
+  }
+  const reduced = tokens.filter((token) => !PLACEHOLDER_TOKENS.has(token));
+  if (reduced.length < 2) return null;
+  const word = tokens.join(" ");
+  const entry = phraseEntryFor(reduced);
+  return {
+    word,
+    translation: entry ? entry.translation : "",
+    tag: entry ? entry.tag : "",
+    core: entry ? (entry.core || phraseCoreWord(entry.word)) : phraseCoreWord(word),
+  };
+}
+
 const PHRASE_PARTICLES = new Set(("up down out off away back over through along apart aside in on").split(" "));
 
 /* Separable phrasal verbs: "give it up" / "take the day off".  Only one or two
@@ -4157,6 +4224,14 @@ function collectPhraseHits(lines) {
       seen.add(key);
       rows.push(hit);
     }
+    for (const line of stream.lines) {
+      const hit = placeholderPhraseHit(line.text);
+      if (!hit) continue;
+      const key = hit.word.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      rows.push(hit);
+    }
   }
   return rows;
 }
@@ -4212,7 +4287,7 @@ function renderOcrPhrases() {
       <div class="cand-body">
         <div class="cand-word">${esc(row.word)}${core
           ? `<span class="cand-core">核心 · ${esc(core)}</span>` : ""}</div>
-        <div class="cand-tr">${esc(row.translation || "词组")}</div>
+        <div class="cand-tr">${esc(row.translation || "（无释义）")}</div>
       </div>
       <span class="cand-status ${row.status}${row.corrected ? " corrected" : ""}"
         ${row.corrected && row.original ? `title="形近纠正：${escAttr(row.original)}"` : ""}>${labels[row.status] || row.status}</span>
@@ -4254,13 +4329,15 @@ function renderOcrFuzzy() {
     return;
   }
   const labels = { new: "新词", known: "已在词库", added: "已加入", missing: "无匹配" };
-  const pending = ocrFuzzy.filter((row) => row.status === "new").length;
+  const pending = ocrFuzzy.filter(
+    (row) => row.status === "new" || row.status === "missing"
+  ).length;
   if (count) count.textContent = `${pending} 个待加入 · 点词切换`;
   const addButton = $("#addOcrFuzzy");
   if (addButton) addButton.disabled = pending === 0;
   list.innerHTML = ocrFuzzy.map((row, index) => {
     const unresolved = !row.candidates.length;
-    const disabled = unresolved || row.status !== "new";
+    const disabled = row.status !== "new" && row.status !== "missing";
     const side = unresolved
       ? `<span class="cand-status unresolved">无匹配</span>`
       : `<span class="ocr-fuzzy-original" title="原识别词">原词 ${esc(row.original)}</span>
@@ -4272,7 +4349,7 @@ function renderOcrFuzzy() {
       <button type="button" class="cand-body ocr-fuzzy-main" data-fuzzy-open="${index}"
         ${unresolved ? "disabled" : ""} aria-label="切换 ${escAttr(row.original)} 的匹配词">
         <div class="cand-word">${esc(row.word)}${row.phonetic ? `<span class="phon">[${esc(row.phonetic)}]</span>` : ""}</div>
-        <div class="cand-tr">${esc(row.translation || (unresolved ? "编辑距离 2 以内没有匹配词" : "词典未收录"))}</div>
+        <div class="cand-tr">${esc(row.translation || (unresolved ? "编辑距离 2 以内没有匹配词 · 可仅英文入库" : "词典未收录"))}</div>
       </button>
       <div class="ocr-fuzzy-side">${side}</div>
     </div>`;
@@ -4329,7 +4406,9 @@ function applyOcrFuzzyPick(rowIndex, pickIndex) {
 }
 
 function addSelectedFuzzy() {
-  const selected = ocrFuzzy.filter((row) => row.checked && row.status === "new");
+  const selected = ocrFuzzy.filter(
+    (row) => row.checked && (row.status === "new" || row.status === "missing")
+  );
   if (!selected.length) return toast("先勾选要加入的匹配词");
   const result = addEntries(selected, "手写识别");
   const added = new Set(result.added.map((word) => word.toLowerCase()));
@@ -4452,6 +4531,60 @@ function ocrRow(entry, extra = {}) {
   };
 }
 
+/* OCR often returns neighbouring words without a space ("liveperformance",
+   "sustainabledevelopment").  Those tokens are not dictionary entries, so the
+   parts would be dropped.  Split them with a small DP over head words. */
+const SPLIT_SHORT_WORDS = new Set([
+  "to", "be", "in", "on", "at", "by", "of", "up", "out", "off", "for", "and",
+  "or", "as", "is", "it", "sth", "sb", "per", "not", "but", "nor", "so", "no",
+]);
+
+async function dictHeadEntry(word) {
+  const lower = String(word || "").toLowerCase();
+  if (!/^[a-z]+$/.test(lower)) return null;
+  const bucket = await Dict.loadLetter(lower[0]);
+  return bucket.map.get(lower) || null;
+}
+
+async function splitCompoundWord(raw) {
+  const text = String(raw || "").toLowerCase();
+  if (!/^[a-z]{6,}$/.test(text)) return null;
+  const size = text.length;
+  const best = new Array(size + 1).fill(null);
+  best[0] = { cost: 0, parts: [] };
+  for (let end = 1; end <= size; end += 1) {
+    for (let start = Math.max(0, end - 18); start < end; start += 1) {
+      const state = best[start];
+      if (!state) continue;
+      const piece = text.slice(start, end);
+      let cost;
+      if (piece.length === 1) {
+        cost = 4;                       // OCR noise: merelyfonly
+      } else if (SPLIT_SHORT_WORDS.has(piece)) {
+        cost = 1.4 + Math.max(0, 3 - piece.length) * 0.3;
+      } else if (piece.length < 4) {
+        continue;
+      } else {
+        const entry = await dictHeadEntry(piece);
+        const rank = entry ? Number(entry.r) || 0 : 0;
+        if (!rank) continue;            // rare/unknown head word: unsafe split
+        cost = 1 + Math.max(0, 5 - piece.length) * 0.4 + Math.min(1.2, rank / 40000);
+      }
+      if (state.parts.length + 1 > 3) continue;
+      const total = state.cost + cost;
+      if (!best[end] || total < best[end].cost) {
+        best[end] = { cost: total, parts: [...state.parts, piece] };
+      }
+    }
+  }
+  const final = best[size];
+  if (!final) return null;
+  const parts = final.parts.filter((part) => part.length > 1);
+  if (parts.length < 2) return null;
+  if (!parts.some((part) => part.length >= 4)) return null;
+  return parts;
+}
+
 /* Resolve OCR words: dictionary first, then visual substitutions, then the
    fuzzy BK-tree.  Simple corrections stay in the main result list (yellow
    "新词" tag); fuzzy corrections get their own list below it. */
@@ -4468,6 +4601,21 @@ async function resolveOcrWords(words) {
       if (seenWords.has(key)) continue;
       seenWords.add(key);
       rows.push(ocrRow(entry));
+      continue;
+    }
+    const parts = await splitCompoundWord(item.word);
+    if (parts) {
+      for (const part of parts) {
+        // Function words produced by the split ("prior to" -> to) are noise in
+        // a wordbook, so only keep content words.
+        if (STOPWORDS.has(part)) continue;
+        const partEntry = await Dict.lookup(part);
+        if (!partEntry) continue;
+        const partKey = partEntry.word.toLowerCase();
+        if (seenWords.has(partKey)) continue;
+        seenWords.add(partKey);
+        rows.push(ocrRow(partEntry, { splitFrom: item.word }));
+      }
       continue;
     }
     const fix = await simpleOcrCorrection(item.word);
@@ -4848,13 +4996,13 @@ function renderCandidates(kind) {
   if (actions) actions.style.display = "";
   const labels = { new: "新词", known: "已在词库", missing: "未收录", added: "已加入" };
   container.innerHTML = rows.map((row, index) => {
-    const disabled = row.status !== "new";
+    const disabled = row.status !== "new" && row.status !== "missing";
     return `<label class="cand ${disabled ? "disabled" : ""}">
       <input type="checkbox" data-cand-kind="${kind}" data-cand-index="${index}"
         ${row.checked && !disabled ? "checked" : ""} ${disabled ? "disabled" : ""}>
       <div class="cand-body">
         <div class="cand-word">${esc(row.word)}${row.phonetic ? `<span class="phon">[${esc(row.phonetic)}]</span>` : ""}</div>
-        <div class="cand-tr">${esc(row.translation || (row.status === "missing" ? "词典未收录" : ""))}</div>
+        <div class="cand-tr">${esc(row.translation || (row.status === "missing" ? "词典未收录 · 可仅英文入库" : ""))}</div>
       </div>
       <span class="cand-status ${row.status}${row.corrected ? " corrected" : ""}"
         ${row.corrected && row.original ? `title="形近纠正：${escAttr(row.original)}"` : ""}>${labels[row.status] || row.status}</span>
@@ -4864,7 +5012,9 @@ function renderCandidates(kind) {
 
 function addSelectedCandidates(kind) {
   const rows = kind === "translate" ? translateCandidates : ocrCandidates;
-  const selected = rows.filter((row) => row.checked && row.status === "new");
+  const selected = rows.filter(
+    (row) => row.checked && (row.status === "new" || row.status === "missing")
+  );
   if (!selected.length) return toast("先勾选要加入的单词");
   const result = addEntries(selected, kind === "translate" ? "AI 翻译" : "手写识别");
   const addedWords = new Set(result.added.map((word) => word.toLowerCase()));
@@ -5122,40 +5272,69 @@ function wordListColumns(options) {
   return columns;
 }
 
+function docxRun(text, style) {
+  const options = style || {};
+  const props = ['<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" ' +
+    'w:eastAsia="宋体" w:cs="Times New Roman"/>'];
+  if (options.bold) props.push("<w:b/>");
+  if (options.size) props.push(`<w:sz w:val="${options.size}"/><w:szCs w:val="${options.size}"/>`);
+  if (options.color) props.push(`<w:color w:val="${options.color}"/>`);
+  return `<w:r><w:rPr>${props.join("")}</w:rPr>` +
+    `<w:t xml:space="preserve">${xmlEsc(text)}</w:t></w:r>`;
+}
+
+function docxTab() {
+  return "<w:r><w:tab/></w:r>";
+}
+
 function docxParagraph(text, style) {
   const options = style || {};
-  const props = [
-    options.bold ? "<w:b/>" : "",
-    options.size ? `<w:sz w:val="${options.size}"/><w:szCs w:val="${options.size}"/>` : "",
-    options.color ? `<w:color w:val="${options.color}"/>` : "",
-  ].join("");
-  return `<w:p><w:r>${props ? `<w:rPr>${props}</w:rPr>` : ""}` +
-    `<w:t xml:space="preserve">${xmlEsc(text)}</w:t></w:r></w:p>`;
+  const spacing = (options.line || options.after)
+    ? `<w:spacing w:before="0" w:after="${options.after || 0}" ` +
+      `w:line="${options.line || 240}" w:lineRule="auto"/>`
+    : "";
+  const align = options.align ? `<w:jc w:val="${options.align}"/>` : "";
+  const ppr = spacing || align ? `<w:pPr>${spacing}${align}</w:pPr>` : "";
+  return `<w:p>${ppr}${docxRun(text, options)}</w:p>`;
+}
+
+/* A printable dictation row: no table, large type and double line spacing.
+   The number / word / part of speech / gloss are separate runs so the DOCX
+   importer can take the first English run as the word. */
+function docxLine(runs, tabs) {
+  const tabXml = tabs.length
+    ? `<w:tabs>${tabs.map((position) => `<w:tab w:val="left" w:pos="${position}"/>`).join("")}</w:tabs>`
+    : "";
+  return `<w:p><w:pPr>${tabXml}` +
+    '<w:spacing w:before="0" w:after="120" w:line="480" w:lineRule="auto"/>' +
+    '<w:ind w:left="510" w:hanging="510"/></w:pPr>' +
+    runs.join("") + "</w:p>";
 }
 
 function buildDocx(rows, options, title) {
-  const columns = wordListColumns(options);
-  const totalWidth = columns.reduce((sum, column) => sum + column.width, 0);
-  const widths = columns.map((column) => Math.max(10, Math.round((column.width / totalWidth) * 100)));
-  const cell = (text, width, header) =>
-    `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="pct"/>` +
-    (header ? '<w:shd w:val="clear" w:color="auto" w:fill="F2F5FA"/>' : "") +
-    '<w:vAlign w:val="center"/></w:tcPr>' +
-    `<w:p><w:r>${header ? "<w:rPr><w:b/></w:rPr>" : ""}` +
-    `<w:t xml:space="preserve">${xmlEsc(text)}</w:t></w:r></w:p></w:tc>`;
-  const borders = ["top", "left", "bottom", "right", "insideH", "insideV"]
-    .map((edge) => `<w:${edge} w:val="single" w:sz="4" w:space="0" w:color="C9D2DF"/>`)
-    .join("");
-  const grid = columns.map((column, index) => `<w:gridCol w:w="${widths[index] * 90}"/>`).join("");
-  const headerRow = `<w:tr><w:trPr><w:tblHeader/></w:trPr>` +
-    columns.map((column, index) => cell(column.label, widths[index], true)).join("") + "</w:tr>";
-  const bodyRows = rows.map((row) => `<w:tr>` +
-    columns.map((column, index) => cell(row[column.key] || "", widths[index], false)).join("") + "</w:tr>").join("");
-  const table = `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>${borders}</w:tblBorders>` +
-    `<w:tblLayout w:type="autofit"/></w:tblPr><w:tblGrid>${grid}</w:tblGrid>${headerRow}${bodyRows}</w:tbl>`;
-  const body = docxParagraph(title, { bold: true, size: 32 }) +
-    docxParagraph(`${rows.length} 个单词 · ${now()}`, { size: 18, color: "8A94A6" }) +
-    "<w:p/>" + table + "<w:p/>";
+  const body = docxParagraph(title, {
+    bold: true, size: 44, color: "111827", align: "center", line: 240, after: 120,
+  }) + docxParagraph(`${rows.length} 个单词 · ${now()}`, {
+    size: 21, color: "6B7280", align: "center", line: 240, after: 240,
+  }) + rows.map((row, index) => {
+    const posColumn = Boolean(options.pos);
+    const hasPos = Boolean(posColumn && row.pos);
+    const tabs = [510];
+    const runs = [
+      docxRun(`${index + 1}.`, { size: 24, color: "9AA4B2" }),
+      docxTab(),
+      docxRun(row.word || "", { bold: true, size: 32 }),
+    ];
+    if (hasPos) {
+      tabs.push(4252);
+      runs.push(docxTab(), docxRun(row.pos, { size: 24, color: "6B7280" }));
+    }
+    if (options.translation && row.translation) {
+      tabs.push(posColumn ? 5102 : 4252);
+      runs.push(docxTab(), docxRun(row.translation, { size: 28, color: "374151" }));
+    }
+    return docxLine(runs, tabs);
+  }).join("");
   const documentXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
     '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
     `<w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>` +
@@ -5244,7 +5423,7 @@ function openExportSheet(kind, rows, options, text) {
     <p class="hint" style="margin-top:8px">${rows.length} 个单词 · ${options.shuffle ? "已打乱顺序" : "按原顺序"}，选择文件格式</p>
     <div class="export-options">
       <button class="export-option" data-export-format="docx">
-        <b>Word 文档</b><span>.docx · 表格排版，适合打印或继续编辑</span>
+        <b>Word 文档</b><span>.docx · 大字排版，适合打印默写或继续编辑</span>
       </button>
       <button class="export-option" data-export-format="xlsx">
         <b>Excel 表格</b><span>.xlsx · 单词 / 词性 / 释义 分列</span>
@@ -5727,11 +5906,11 @@ function askNewBook() {
         input.placeholder = tags.length ? examDefaultName(tags) : "词库名称（可不填）";
       }
       if (!tags.length) {
-        hint.textContent = "可多选，例如同时选四级和六级；不选则创建空词库。";
+        hint.textContent = "可多选，例如同时选四级和六级；不选则创建空词库，名称留空会自动命名。";
         return;
       }
       const total = examSelectionCount(tags);
-      hint.textContent = `将合并加入 ${tags.length} 个词表，约 ${total.toLocaleString()} 个单词（自动去重）。`;
+      hint.textContent = `将合并加入 ${tags.length} 个词表，约 ${total.toLocaleString()} 个单词（自动去重）；名称留空会自动命名。`;
     };
     $$(".exam-pick").forEach((node) => {
       node.addEventListener("click", () => {
@@ -5764,9 +5943,10 @@ function askNewBook() {
     ok.addEventListener("click", async () => {
       const tags = EXAM_TAGS.filter((tag) => selected.has(tag));
       const typed = input.value.trim();
-      if (!typed && !tags.length) return toast("名称不能为空");
-      const name = typed || examDefaultName(tags);
-      if (state.books.some((book) => book.name === name)) return toast("同名词库已存在");
+      // The field is optional: no exam lists -> an empty book named 新词库;
+      // exam lists selected -> name after the picks (e.g. 四级+六级词库).
+      const name = typed || (tags.length ? examDefaultName(tags) : "新词库");
+      if (typed && state.books.some((book) => book.name === name)) return toast("同名词库已存在");
       if (!tags.length) {
         finish({ name, tags: [], rows: [] });
         return;
@@ -6150,6 +6330,15 @@ const Recite = {
     playSettingsAnimation($("#reciteOverlay"), "page-enter");
     if (Bridge.setDarkNavigationBar) Bridge.setDarkNavigationBar(false);
     this.render();
+  },
+
+  /* Android back / edge swipe from the missed-word review returns to the
+     statistics page underneath instead of closing the whole overlay. */
+  back() {
+    if (this.phase !== "review") return false;
+    this.phase = "end";
+    this.render();
+    return true;
   },
 
   close() {
@@ -7042,7 +7231,7 @@ function libraryItemHtml(entry) {
         aria-label="${entry.mastered ? "取消掌握" : "标记掌握"}">✓</button>
       <div class="main" data-open-lib="${escAttr(entry.word)}">
         <div class="word">${esc(entry.word)}${entry.phonetic ? `<span class="phon">[${esc(entry.phonetic)}]</span>` : ""}</div>
-        <div class="translation">${esc(String(entry.translation || "").replace(/\n/g, " "))}</div>
+        <div class="translation">${esc(String(entry.translation || "").replace(/\n/g, " ")) || '<span class="no-gloss">（无释义）</span>'}</div>
       </div>
       <button class="btn tiny ghost icon-del" data-delete-word="${escAttr(entry.word)}" aria-label="删除">×</button>
     </div>`;
@@ -9732,9 +9921,26 @@ async function importDocxWordList(buffer, fileName) {
       if (first) words.push(xmlText(first));
     }
   } else {
-    for (const line of new TextDecoder().decode(xml).split(/<\/w:p>/)) {
-      const tmp = new DOMParser().parseFromString(`<root>${line}</root>`, "application/xml");
-      words.push([...tmp.getElementsByTagName("w:t")].map((part) => part.textContent).join(""));
+    const paragraphs = [...doc.getElementsByTagName("w:p")];
+    const paragraphText = (paragraph) =>
+      [...paragraph.getElementsByTagName("w:t")].map((part) => part.textContent || "");
+    // Skip the generated title/count line, then take the first English run of
+    // each row (the word); the number, POS and Chinese gloss are other runs.
+    const hasMeta = paragraphs.some((paragraph) => paragraphText(paragraph).join("").includes("个单词"));
+    let started = !hasMeta;
+    for (const paragraph of paragraphs) {
+      const texts = paragraphText(paragraph);
+      if (!started) {
+        if (texts.join("").includes("个单词")) started = true;
+        continue;
+      }
+      for (const text of texts) {
+        const word = cleanImportedWord(text);
+        if (word) {
+          words.push(word);
+          break;
+        }
+      }
     }
   }
   return importWordList(fileName.replace(/\.docx$/i, ""), words);

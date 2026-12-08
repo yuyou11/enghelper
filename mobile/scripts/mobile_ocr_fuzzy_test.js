@@ -3,7 +3,8 @@
  * Headless test for OCR typo recovery:
  *  - visual substitutions (clrone -> drone) stay in 识别结果 with an amber tag,
  *  - r=2 fuzzy matches get their own 模糊匹配 list with the original token,
- *  - no-match rows are grey and cannot be selected,
+ *  - glued tokens ("liveperformance") are split into dictionary words,
+ *  - no-match rows are grey but selectable as English-only entries,
  *  - clicking a row opens the candidate sheet and picking replaces the word,
  *  - 加入选中的匹配词 adds the chosen entries to the current wordbook.
  *
@@ -81,7 +82,8 @@ async function waitForServer(url, timeoutMs) {
 
     await page.evaluate(async () => {
       window.__enghelper.switchTab("ocr");
-      await window.__enghelper.previewOcr(["receive", "clrone", "recieve", "definately", "qzxqzx"], 2);
+      await window.__enghelper.previewOcr(
+        ["receive", "clrone", "recieve", "definately", "qzxqzx", "liveperformance"], 2);
     });
     await sleep(800);
 
@@ -120,10 +122,16 @@ async function waitForServer(url, timeoutMs) {
     check("fuzzy rows show the original OCR word in grey",
       recieve.word === "receive" && recieve.original === "原词 recieve" &&
         definately.word === "definitely" && definately.original === "原词 definately", state.fuzzy);
-    check("unmatched token is grey and cannot be selected",
-      Boolean(unmatched) && unmatched.status === "无匹配" && unmatched.disabled && unmatched.middleDisabled,
+    check("unmatched token stays grey but can be selected for an English-only import",
+      Boolean(unmatched) && unmatched.status === "无匹配" && !unmatched.disabled && unmatched.middleDisabled,
       unmatched);
-    check("fuzzy count only counts selectable matches", state.count.startsWith("2 个待加入"), state.count);
+    check("fuzzy count includes the English-only fallback",
+      state.count.startsWith("3 个待加入"), state.count);
+
+    const live = state.main.find((row) => row.word === "live");
+    const performance = state.main.find((row) => row.word === "performance");
+    check("glued OCR token splits into dictionary words",
+      Boolean(live) && Boolean(performance), state.main.map((row) => row.word));
 
     await page.evaluate(() => document.querySelector("#ocrFuzzyList .ocr-fuzzy-main").click());
     await page.waitForFunction(() => !document.querySelector("#sheet").classList.contains("hidden"), { timeout: 5000 });
@@ -165,6 +173,21 @@ async function waitForServer(url, timeoutMs) {
     await page.click("#wlBuild");
     await sleep(600);
     const wordList = await page.evaluate(() => document.querySelector("#wlOutput").value);
+    await page.evaluate(() => {
+      const row = Array.from(document.querySelectorAll("#ocrFuzzyList .cand"))
+        .find((node) => node.querySelector(".cand-status").textContent.trim() === "无匹配");
+      const input = row && row.querySelector("input");
+      if (input && !input.disabled) input.click();
+    });
+    await page.evaluate(() => document.querySelector("#addOcrFuzzy").click());
+    await sleep(500);
+    const englishOnly = await page.evaluate(() =>
+      window.__enghelper.state.books[0].entries
+        .filter((entry) => entry.word === "qzxqzx")
+        .map((entry) => ({ word: entry.word, translation: entry.translation })));
+    check("unmatched token imports as an English-only entry",
+      englishOnly.length === 1 && englishOnly[0].translation === "", englishOnly);
+
     check("识别词表 includes the fuzzy-matched words",
       wordList.includes("believe") && wordList.includes("definitely") && wordList.includes("drone"),
       wordList.split("\n").slice(0, 8));

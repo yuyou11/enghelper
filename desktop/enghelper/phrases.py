@@ -266,6 +266,36 @@ class PhraseIndex:
         return rows
 
 
+PLACEHOLDER_TOKENS = frozenset(
+    {"sb", "sth", "sbs", "sths", "sb's", "sth's", "somebody", "something"}
+)
+
+
+def placeholder_phrase_hit(index: PhraseIndex, text: str) -> PhraseHit | None:
+    """Match dictionary-style collocations such as ``pair sb with sth``.
+
+    ``sb`` / ``sth`` are placeholders, so the phrase is not a head word.  Drop
+    them, look up the reduced phrase (``pair with``) and keep the original
+    spelling as the candidate so it can be added to the wordbook.
+    """
+    tokens = phrase_tokens(text)
+    if len(tokens) < 2 or not any(token in PLACEHOLDER_TOKENS for token in tokens):
+        return None
+    reduced = [token for token in tokens if token not in PLACEHOLDER_TOKENS]
+    if len(reduced) < 2:
+        return None
+    word = " ".join(tokens)
+    entry = index.entry_for(reduced)
+    if entry is None:
+        return PhraseHit(word=word, translation="", core=core_word(word))
+    return PhraseHit(
+        word=word,
+        translation=entry.translation,
+        tag=entry.tag,
+        core=entry.core or core_word(entry.word),
+    )
+
+
 def _hit(entry: PhraseEntry) -> PhraseHit:
     return PhraseHit(
         word=entry.word,

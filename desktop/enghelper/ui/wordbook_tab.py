@@ -317,6 +317,8 @@ class WordbookTab(QWidget):
                 self.table.setItem(row, 1, QTableWidgetItem(entry.phonetic))
                 translation = entry.translation.replace("\n", " ")
                 summary = translation if len(translation) <= 100 else translation[:99] + "…"
+                if not summary:
+                    summary = "（无释义）"
                 translation_item = QTableWidgetItem(summary)
                 translation_item.setToolTip(entry.translation)
                 self.table.setItem(row, 2, translation_item)

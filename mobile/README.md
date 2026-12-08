@@ -3,8 +3,8 @@
 把桌面版「查词 / AI 翻译 / 识别 / 词库」搬到手机上：查词有前缀 / 精确 / 包含 / 模糊四种模式，模糊模式用离线 BK-tree 做编辑距离 2 的匹配；OCR 识别结果也会先做形近替换、再做模糊匹配，默认用内置 **PP-OCRv6_tiny** 离线识别，
 也可以切到百度云端 OCR；AI 走 DeepSeek / OpenCode Go，词库 JSON 与桌面版互通。
 
-安装包：`dist/EngHelper-2.4.0.apk`（约 37 MB，最低 Android 10 / API 29；含 PP-OCRv6_tiny 模型与 ONNX Runtime）。
-教师版：`dist/EngHelper-Teacher-2.4.0.apk`（同样功能，去掉打卡），两个包的包名不同，可以同时安装。
+安装包：`dist/EngHelper-2.4.2.apk`（约 37 MB，最低 Android 10 / API 29；含 PP-OCRv6_tiny 模型与 ONNX Runtime）。
+教师版：`dist/EngHelper-Teacher-2.4.2.apk`（同样功能，去掉打卡），两个包的包名不同，可以同时安装。
 
 <p>
   <img src="../docs/mobile-screenshots/00-lookup-idle.png" width="240" alt="查词：居中待输入">
@@ -35,7 +35,7 @@
 
 ## 安装
 
-1. 把 `dist/EngHelper-2.4.0.apk`（教师版用 `dist/EngHelper-Teacher-2.4.0.apk`）传到手机（QQ / 数据线 / `adb install -r` 均可）。
+1. 把 `dist/EngHelper-2.4.2.apk`（教师版用 `dist/EngHelper-Teacher-2.4.2.apk`）传到手机（QQ / 数据线 / `adb install -r` 均可）。
 2. 点击安装，按提示允许「安装未知来源应用」。
 3. 首次打开即可查词；识别默认用内置的 PP-OCRv6_tiny，完全离线、不需要 Key。
    想用百度云端识别时，到「设置 → 识别 OCR」关闭「本地 OCR」开关，并填写百度 Key；
@@ -210,7 +210,7 @@
 
 ```bash
 VARIANT=teacher bash mobile/scripts/build_apk.sh
-# 输出 dist/EngHelper-Teacher-2.4.0.apk
+# 输出 dist/EngHelper-Teacher-2.4.2.apk
 ```
 
 新建词库时支持**批量建库**：在名称输入框下面可以**多选** **四级 / 六级 / 中考 / 高考**
@@ -221,8 +221,8 @@ VARIANT=teacher bash mobile/scripts/build_apk.sh
 - 选中的卡片会显示蓝色边框和右上角对勾，标题旁显示「已选 N」，右侧「清空」可一键取消；
 - 底部提示会实时显示合并后的词表数量和约多少个单词（去重前）；
 - 选「六级」会同时带入四级词，选「高考」会同时带入中考词；同时勾选上下级时按并集去重，不会重复计数；
-- 名称留空时按所选词表自动命名（如「四级+六级词库」），输入框的占位提示也会同步显示
-  这个默认名称；
+- 名称留空时：选了词表就按词表自动命名（如「四级+六级词库」），没选词表则创建名为
+  「新词库」的空库；输入框的占位提示会同步显示词表默认名称；
 - 打开「新建单词库」面板时**不会自动聚焦名称输入框**，不会立刻弹出键盘，点一下输入框
   才开始输入。
 
@@ -276,8 +276,8 @@ zk/gk 标签。
 - 自动转成**标准词形**（`running → run`、`studies → study`），重复词形合并；
 - 三个开关：打乱顺序、包含词性、包含中文释义；
 - 生成后点「导出」，再选 **Word（.docx）/ Excel（.xlsx）/ 纯文本（.txt）**，
-  统一走系统文件选择器保存；Word 与 Excel 都是真正的 OOXML 文件（表格排版、
-  单词/词性/释义分列），不是改扩展名的文本。
+  统一走系统文件选择器保存；Word 与 Excel 都是真正的 OOXML 文件。Word 用无表格的
+  大字排版（16pt、双倍行距），打印后可以直接在纸上默写；Excel 按单词/词性/释义分列。
 
 「词库」标签页里，词库名旁的「词表」按钮对**整个词库**做同样的处理，另有一个
 「包含已掌握」开关，关掉就只导出还没掌握的单词。词表只是导出，不会改动词库内容。

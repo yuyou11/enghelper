@@ -29,6 +29,7 @@ STOPWORDS: frozenset[str] = frozenset(
     s t re ve ll d m o y ain don didn doesn isn wasn aren weren won couldn wouldn shouldn
     one two three four five six seven eight nine ten first second third many much few little
     another others anyone everyone someone something anything nothing everything somebody
+    sb sth
     """.split()
 )
 
@@ -174,6 +175,82 @@ def extract_words(text: str, *, filter_stopwords: bool = True, min_length: int =
         seen.add(lowered)
         result.append(token)
     return result
+
+
+SHORT_SPLIT_WORDS: frozenset[str] = frozenset(
+    """
+    to be in on at by of up out off for and or as is it sth sb per not but nor so no
+    """.split()
+)
+
+
+def split_compound_words(
+    word: str,
+    lookup,
+    *,
+    max_parts: int = 3,
+    min_length: int = 6,
+) -> list[str] | None:
+    """Split a glued OCR token into dictionary words.
+
+    OCR often returns neighbouring words without a space (``liveperformance``,
+    ``sustainabledevelopment``).  Those tokens are not dictionary entries, so
+    callers would drop them.  A small dynamic program over known words recovers
+    the parts: ``live + performance``.
+
+    ``lookup`` is any callable returning an entry (``word``, ``frq``, ``bnc``)
+    or ``None``.  Parts without any frequency data are rejected unless they are
+    common function words, which keeps ``conzestant`` from becoming
+    ``con + zest + ant``.  Returns lowercase parts, or ``None``.
+    """
+    text = (word or "").strip().lower()
+    if len(text) < min_length or not text.isalpha():
+        return None
+
+    def piece_cost(piece: str, entry) -> float | None:
+        """None = not usable as a part."""
+        if len(piece) == 1:
+            return 4.0  # OCR noise between two real words (merelyfonly)
+        if piece in SHORT_SPLIT_WORDS:
+            return 1.4 + max(0, 3 - len(piece)) * 0.3
+        if len(piece) < 4:
+            return None
+        rank = min((value for value in (
+            int(getattr(entry, "frq", 0) or 0),
+            int(getattr(entry, "bnc", 0) or 0),
+        ) if value > 0), default=0)
+        if not rank:
+            return None  # rare/unknown head word: not a safe split point
+        return 1.0 + max(0, 5 - len(piece)) * 0.4 + min(1.2, rank / 40000.0)
+
+    size = len(text)
+    best: list[tuple[float, list[str]] | None] = [None] * (size + 1)
+    best[0] = (0.0, [])
+    for end in range(1, size + 1):
+        for start in range(max(0, end - 18), end):
+            state = best[start]
+            if state is None:
+                continue
+            piece = text[start:end]
+            entry = lookup(piece) if len(piece) > 1 else None
+            cost = piece_cost(piece, entry)
+            if cost is None:
+                continue
+            total, parts = state
+            if len(parts) + 1 > max_parts:
+                continue
+            total += cost
+            if best[end] is None or total < best[end][0]:
+                best[end] = (total, parts + [piece])
+    final = best[size]
+    if final is None:
+        return None
+    parts = [part for part in final[1] if len(part) > 1]
+    if len(parts) < 2:
+        return None
+    if not any(len(part) >= 4 for part in parts):
+        return None
+    return parts
 
 
 def chinese_score(entry: Entry, query: str) -> float:
@@ -350,6 +427,15 @@ class DictDB:
 
     def lookup_many(self, words: Iterable[str]) -> list[Entry | None]:
         return [self.lookup(word) for word in words]
+
+    def lookup_exact(self, word: str) -> Entry | None:
+        """Head-word-only lookup (no lemma/fuzzy fallbacks)."""
+        query = clean_query(word)
+        return self._exact(query) if query else None
+
+    def split_compound(self, word: str) -> list[str] | None:
+        """Dictionary split of a glued OCR token; see split_compound_words."""
+        return split_compound_words(word, self.lookup_exact)
 
     # -- fuzzy lookup ----------------------------------------------------
     @property

@@ -148,6 +148,12 @@ async function waitForServer(url, timeoutMs) {
         inflected: match("she gave up smoking"),
         separable: match("please give it up"),
         separableTake: match("he took a day off"),
+        placeholder: api.collectPhraseHits([
+          { text: "14 pair sb with sth", box: [50, 100, 750, 140] },
+        ]),
+        placeholderEnglishOnly: api.collectPhraseHits([
+          { text: "make sth a hit", box: [50, 100, 750, 140] },
+        ]),
       };
 
       const before = api.ocrPhrases.map((row) => [row.word, row.status, row.checked]);
@@ -203,6 +209,15 @@ async function waitForServer(url, timeoutMs) {
     check("P1 does not join lines", result.splitLine1.length === 0 && result.splitLine2.length === 0,
       { splitLine1: result.splitLine1, splitLine2: result.splitLine2 });
     check("dictionary constraint rejects unrelated words", result.unrelated.length === 0, result.unrelated);
+    check("sb/sth collocations keep their placeholders",
+      result.layout.placeholder.length === 1 &&
+        result.layout.placeholder[0].word === "pair sb with sth" &&
+        result.layout.placeholder[0].translation.includes("配对"),
+      result.layout.placeholder);
+    check("collocations without a head phrase stay importable",
+      result.layout.placeholderEnglishOnly.length === 1 &&
+        result.layout.placeholderEnglishOnly[0].word === "make sth a hit",
+      result.layout.placeholderEnglishOnly);
     check("phrase cards show the core word, not tags",
       JSON.stringify(result.ui.coreTexts) ===
         JSON.stringify(["核心 · give", "核心 · pay"]) && result.ui.tagChips === 0,

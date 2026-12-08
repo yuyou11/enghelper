@@ -32,7 +32,7 @@ import ai.onnxruntime.OrtSession;
 final class PpOcrEngine {
     private static final String TAG = "EngHelperOcr";
 
-    private static final int DET_LIMIT = 960;
+    private static final int DET_LIMIT = 1440;
     private static final float DET_THRESHOLD = 0.20f;
     private static final float DET_BOX_THRESHOLD = 0.40f;
     private static final float DET_UNCLIP_RATIO = 1.4f;

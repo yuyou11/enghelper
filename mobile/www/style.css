@@ -21,6 +21,7 @@
   --radius-sm: 10px;
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 2px 6px rgba(15, 23, 42, 0.03);
   --shadow-md: 0 10px 30px rgba(15, 23, 42, 0.08);
+  --safe-top: var(--status-inset, env(safe-area-inset-top, 0px));
   --safe-bottom: var(--nav-inset, env(safe-area-inset-bottom, 0px));
 
   /* Motion hierarchy: the bigger the surface, the longer and softer the move.
@@ -75,7 +76,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: calc(8px + env(safe-area-inset-top, 0px)) 14px 8px;
+  padding: calc(8px + var(--safe-top)) 14px 8px;
   background: rgba(255, 255, 255, 0.94);
   border-bottom: 1px solid var(--line);
   backdrop-filter: blur(14px);
@@ -3058,7 +3059,7 @@ body.sheet-over-overlay .backdrop {
     padding: 18px 22px 84px;
   }
   .topbar {
-    padding: 12px 22px 10px;
+    padding: calc(12px + var(--safe-top)) 22px 10px;
   }
   .searchbar .input,
   .searchbar .btn {
@@ -3075,7 +3076,7 @@ body.sheet-over-overlay .backdrop {
   flex-direction: column;
   background: #0b1220;
   color: #e2e8f0;
-  padding: calc(6px + env(safe-area-inset-top, 0px)) 14px calc(12px + var(--safe-bottom));
+  padding: calc(6px + var(--safe-top)) 14px calc(12px + var(--safe-bottom));
 }
 
 .crop-overlay.hidden {
@@ -3215,7 +3216,7 @@ body.sheet-over-overlay .backdrop {
   flex-direction: column;
   background: #0b1220;
   color: #e2e8f0;
-  padding: calc(6px + env(safe-area-inset-top, 0px)) 18px calc(12px + var(--safe-bottom));
+  padding: calc(6px + var(--safe-top)) 18px calc(12px + var(--safe-bottom));
   touch-action: none;
 }
 
@@ -3343,7 +3344,7 @@ body.recite-open {
     radial-gradient(900px 520px at 50% -200px, #dbeafe 0%, rgba(219, 234, 254, 0) 64%),
     #f6f9ff;
   color: #0f172a;
-  padding: env(safe-area-inset-top, 0px) 18px calc(16px + var(--safe-bottom));
+  padding: var(--safe-top) 18px calc(16px + var(--safe-bottom));
   overscroll-behavior: contain;
 }
 
@@ -5036,7 +5037,7 @@ body.attrs-open {
     radial-gradient(900px 520px at 50% -200px, #dbeafe 0%, rgba(219, 234, 254, 0) 64%),
     #f6f9ff;
   color: var(--text);
-  padding: env(safe-area-inset-top, 0px) 18px calc(18px + var(--safe-bottom));
+  padding: var(--safe-top) 18px calc(18px + var(--safe-bottom));
   overscroll-behavior: contain;
 }
 
@@ -5343,4 +5344,8 @@ body.attrs-open {
   .recite-stats > div {
     animation-delay: 0ms !important;
   }
+}
+
+.lib-item .translation .no-gloss {
+  color: #94a3b8;
 }

@@ -177,64 +177,101 @@ def word_list_columns(options: dict[str, bool]) -> list[dict[str, Any]]:
     return columns
 
 
-def _docx_paragraph(text: str, *, bold: bool = False, size: int = 0, color: str = "") -> str:
-    props = ""
+def _docx_run(
+    text: str, *, bold: bool = False, size: int = 0, color: str = ""
+) -> str:
+    props = (
+        '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" '
+        'w:eastAsia="宋体" w:cs="Times New Roman"/>'
+    )
     if bold:
         props += "<w:b/>"
     if size:
         props += f'<w:sz w:val="{size}"/><w:szCs w:val="{size}"/>'
     if color:
         props += f'<w:color w:val="{color}"/>'
-    run_props = f"<w:rPr>{props}</w:rPr>" if props else ""
     return (
-        f"<w:p><w:r>{run_props}"
-        f'<w:t xml:space="preserve">{_xml_escape(text)}</w:t></w:r></w:p>'
+        f"<w:r><w:rPr>{props}</w:rPr>"
+        f'<w:t xml:space="preserve">{_xml_escape(text)}</w:t></w:r>'
+    )
+
+
+def _docx_paragraph(
+    text: str,
+    *,
+    bold: bool = False,
+    size: int = 0,
+    color: str = "",
+    align: str = "",
+    line: int = 0,
+    after: int = 0,
+) -> str:
+    spacing = ""
+    if line or after:
+        spacing = (
+            f'<w:spacing w:before="0" w:after="{after}" '
+            f'w:line="{line or 240}" w:lineRule="auto"/>'
+        )
+    alignment = f'<w:jc w:val="{align}"/>' if align else ""
+    ppr = f"<w:pPr>{spacing}{alignment}</w:pPr>" if spacing or alignment else ""
+    return f"<w:p>{ppr}{_docx_run(text, bold=bold, size=size, color=color)}</w:p>"
+
+
+def _docx_line(runs: list[str], tabs: list[int]) -> str:
+    tab_xml = "".join(
+        f'<w:tab w:val="left" w:pos="{position}"/>' for position in tabs
+    )
+    return (
+        f"<w:p><w:pPr><w:tabs>{tab_xml}</w:tabs>"
+        '<w:spacing w:before="0" w:after="120" w:line="480" w:lineRule="auto"/>'
+        '<w:ind w:left="510" w:hanging="510"/></w:pPr>'
+        + "".join(runs)
+        + "</w:p>"
     )
 
 
 def build_docx(rows: list[dict[str, str]], options: dict[str, bool], title: str) -> bytes:
-    columns = word_list_columns(options)
-    total_width = sum(int(column["width"]) for column in columns)
-    widths = [max(10, round(int(column["width"]) / total_width * 100)) for column in columns]
+    """A printable dictation sheet: no table, large type, double line spacing."""
+    body = _docx_paragraph(
+        title,
+        bold=True,
+        size=44,
+        color="111827",
+        align="center",
+        line=240,
+        after=120,
+    )
+    body += _docx_paragraph(
+        f"{len(rows)} 个单词 · {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
+        size=21,
+        color="6B7280",
+        align="center",
+        line=240,
+        after=240,
+    )
+    for index, row in enumerate(rows, start=1):
+        pos_column = bool(options.get("pos"))
+        has_pos = bool(pos_column and row.get("pos"))
+        tabs = [510]
+        runs = [
+            _docx_run(f"{index}.", size=24, color="9AA4B2"),
+            "<w:r><w:tab/></w:r>",
+            _docx_run(str(row.get("word", "")), bold=True, size=32),
+        ]
+        if has_pos:
+            tabs.append(4252)
+            runs += [
+                "<w:r><w:tab/></w:r>",
+                _docx_run(str(row.get("pos", "")), size=24, color="6B7280"),
+            ]
+        if options.get("translation") and row.get("translation"):
+            tabs.append(5102 if pos_column else 4252)
+            runs += [
+                "<w:r><w:tab/></w:r>",
+                _docx_run(str(row.get("translation", "")), size=28, color="374151"),
+            ]
+        body += _docx_line(runs, tabs)
 
-    def cell(text: str, width: int, header: bool) -> str:
-        shade = '<w:shd w:val="clear" w:color="auto" w:fill="F2F5FA"/>' if header else ""
-        run = "<w:rPr><w:b/></w:rPr>" if header else ""
-        return (
-            f'<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="pct"/>{shade}'
-            '<w:vAlign w:val="center"/></w:tcPr>'
-            f'<w:p><w:r>{run}<w:t xml:space="preserve">{_xml_escape(text)}</w:t></w:r></w:p></w:tc>'
-        )
-
-    borders = "".join(
-        f'<w:{edge} w:val="single" w:sz="4" w:space="0" w:color="C9D2DF"/>'
-        for edge in ("top", "left", "bottom", "right", "insideH", "insideV")
-    )
-    grid = "".join(f'<w:gridCol w:w="{width * 90}"/>' for width in widths)
-    header_row = "<w:tr><w:trPr><w:tblHeader/></w:trPr>" + "".join(
-        cell(str(column["label"]), widths[index], True) for index, column in enumerate(columns)
-    ) + "</w:tr>"
-    body_rows = "".join(
-        "<w:tr>"
-        + "".join(
-            cell(str(row.get(str(column["key"]), "")), widths[index], False)
-            for index, column in enumerate(columns)
-        )
-        + "</w:tr>"
-        for row in rows
-    )
-    table = (
-        '<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>'
-        f"{borders}</w:tblBorders><w:tblLayout w:type=\"autofit\"/></w:tblPr>"
-        f"<w:tblGrid>{grid}</w:tblGrid>{header_row}{body_rows}</w:tbl>"
-    )
-    body = (
-        _docx_paragraph(title, bold=True, size=32)
-        + _docx_paragraph(f"{len(rows)} 个单词 · {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}", size=18, color="8A94A6")
-        + "<w:p/>"
-        + table
-        + "<w:p/>"
-    )
     document = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
         '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'

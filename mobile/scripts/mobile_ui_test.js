@@ -1823,6 +1823,36 @@ async function waitForServer(url, timeoutMs) {
     }));
     console.log("add from translation:", afterAdd);
 
+    // --- new wordbook: an empty name creates 新词库 ----------------------
+    await page.waitForFunction(
+      () => !document.querySelector("#toast").classList.contains("show"),
+      { timeout: 5000 }
+    );
+    await switchTo(page, "library");
+    await page.evaluate(() => document.getElementById("shelfNew").click());
+    await page.waitForFunction(() => Boolean(document.querySelector("#askInput")), { timeout: 5000 });
+    await sleep(350);
+    await page.evaluate(() => { document.querySelector("#askInput").value = ""; });
+    await page.click("#askOk");
+    await page.waitForFunction(
+      () => window.__enghelper.state.books.some((book) => book.name === "新词库"),
+      { timeout: 5000 }
+    );
+    await page.waitForFunction(
+      () => document.querySelector("#sheet").classList.contains("hidden"),
+      { timeout: 5000 }
+    );
+    const emptyBook = await page.evaluate(() => {
+      const book = window.__enghelper.state.books.find((item) => item.name === "新词库");
+      return {
+        name: book.name,
+        entries: book.entries.length,
+        current: window.__enghelper.state.current,
+      };
+    });
+    check("empty wordbook name falls back to 新词库",
+      emptyBook.entries === 0 && emptyBook.current === "新词库", emptyBook);
+
     await browser.close();
 
     console.log("screenshots:", fs.readdirSync(OUT).sort().join(", "));

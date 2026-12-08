@@ -143,13 +143,18 @@ class CandidateTable(QTableWidget):
             status = row.get("status", "new")
             text, color = STATUS_STYLE.get(status, STATUS_STYLE["new"])
             check_item = QTableWidgetItem()
-            addable = status == "new"
+            # "missing" rows are English-only entries that can still be added
+            # to the wordbook (no translation from the dictionary).
+            addable = status in ("new", "missing")
             flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
             if addable:
                 flags |= Qt.ItemFlag.ItemIsUserCheckable
                 check_item.setFlags(flags)
+                # English-only ("missing") rows start unchecked: the user has
+                # to opt in before a word without a translation is imported.
+                default_checked = row.get("checked", status == "new")
                 check_item.setCheckState(
-                    Qt.CheckState.Checked if row.get("checked", True) else Qt.CheckState.Unchecked
+                    Qt.CheckState.Checked if default_checked else Qt.CheckState.Unchecked
                 )
             else:
                 check_item.setFlags(flags)
@@ -164,6 +169,8 @@ class CandidateTable(QTableWidget):
             self.setItem(index, 2, QTableWidgetItem(row.get("phonetic", "")))
             translation = row.get("translation", "")
             summary = translation.replace("\n", " ")
+            if not summary:
+                summary = "（无释义，仅英文）" if status == "missing" else "（无释义）"
             if len(summary) > 90:
                 summary = summary[:89] + "…"
             translation_item = QTableWidgetItem(summary)

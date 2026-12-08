@@ -19,6 +19,7 @@ from enghelper.phrases import (
     core_word,
     layout_lines,
     phrase_tokens,
+    placeholder_phrase_hit,
     valid_box,
 )
 
@@ -33,6 +34,7 @@ def make_index() -> PhraseIndex:
         ("look forward to", "期待", "cet4", "look"),
         ("pay attention to", "注意", "cet4", "pay"),
         ("be supposed to", "应该", "cet4", "suppose"),
+        ("pair with", "与…配对", "ky", "pair"),
         ("give", "给", "zk", "give"),
         ("take", "拿", "zk", "take"),
     ]
@@ -53,6 +55,24 @@ def line(text: str, box=None) -> OcrLine:
 
 def words(hits) -> list[str]:
     return [hit.word for hit in hits]
+
+
+class PlaceholderPhraseTests(unittest.TestCase):
+    def test_sb_sth_keeps_the_written_collocation(self):
+        hit = placeholder_phrase_hit(make_index(), "14 pair sb with sth")
+        self.assertIsNotNone(hit)
+        self.assertEqual(hit.word, "pair sb with sth")
+        self.assertEqual(hit.translation, "与…配对")
+        self.assertEqual(hit.core, "pair")
+
+    def test_collocation_without_head_phrase_is_english_only(self):
+        hit = placeholder_phrase_hit(make_index(), "make sth a hit")
+        self.assertIsNotNone(hit)
+        self.assertEqual(hit.word, "make sth a hit")
+        self.assertEqual(hit.translation, "")
+
+    def test_plain_lines_are_not_phrases(self):
+        self.assertIsNone(placeholder_phrase_hit(make_index(), "be associated with"))
 
 
 class TokenTests(unittest.TestCase):

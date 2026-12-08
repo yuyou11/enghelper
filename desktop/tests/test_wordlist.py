@@ -107,7 +107,11 @@ class ExportTests(unittest.TestCase):
         self.assertIn("测试词表", document)
         self.assertIn("study", document)
         self.assertIn("跑 &amp; 奔跑 &lt;快&gt;", document)
-        self.assertIn("w:tbl", document)
+        # Printable dictation layout: no table, 16 pt body and double spacing.
+        self.assertNotIn("w:tbl", document)
+        self.assertIn('w:line="480"', document)
+        self.assertIn('w:sz w:val="32"', document)
+        self.assertIn("w:tabs", document)
 
     def test_xlsx_is_a_valid_package(self):
         data = build_xlsx(self.ROWS, {"pos": True, "translation": True}, "词表")

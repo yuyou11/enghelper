@@ -255,8 +255,9 @@ DEB 安装后的位置：
   `https://opencode.ai/inference/go/openai/v1/chat/completions` 并注入 `x-opencode-session`
   （留空则自动生成），模型目录里的 `base_url` 会覆盖 Chat 地址；支持 HTTP 代理与超时。
 - **词表**：先用 ECDICT 查原词并沿 `lemma`（如 `running → run`）取原形与释义，
-  再按词性标记和释义首行生成「单词 / 词性 / 释义」三列；Word 与 Excel 用最小 OOXML
-  （store-only ZIP）直接写出，不是改扩展名的文本。
+  再按词性标记和释义首行生成「单词 / 词性 / 释义」三列；Word 用无表格的大字
+  （16pt、双倍行距）排版，Excel 保持三列；两者都用最小 OOXML（store-only ZIP）
+  直接写出，不是改扩展名的文本。
 - **同步**：客户端把每个词库的内容哈希成快照，和上次成功同步的快照对比，
   只发送新增/修改的词条和删除墓碑；服务端按 `updated_at` 逐行 LWW，并给每行分配
   单调递增的 `rev`；客户端用 `rev` 游标分页拉取。账号用 PBKDF2 摘要和 Bearer 令牌，
@@ -353,8 +354,8 @@ OCR 截图使用本地 PP-OCRv6 模型（不联网）；跑测试需要 `.venv` 
 
 ## 手机版（Android APK）
 
-- 安装包：`dist/EngHelper-2.4.0.apk`（约 37 MB，Android 10+），已用自签名密钥签名；
-  教师版 `dist/EngHelper-Teacher-2.4.0.apk` 去掉打卡功能，独立包名，可与普通版同时安装。
+- 安装包：`dist/EngHelper-2.4.2.apk`（约 37 MB，Android 10+），已用自签名密钥签名；
+  教师版 `dist/EngHelper-Teacher-2.4.2.apk` 去掉打卡功能，独立包名，可与普通版同时安装。
   体积主要来自内置的 PP-OCRv6_tiny 模型（6 MB）与 ONNX Runtime（arm64-v8a / x86_64）。
 - 界面：原生 WebView 承载单页 UI，底部四个标签（查词 / AI 翻译 / 识别 / 词库）＋ 设置。
 - 查词页两种状态：还没输入时搜索框和三个匹配按钮浮在屏幕中央、不显示卡片轮廓；查询后模式按钮收起、搜索框滑到顶部，下方淡入结果卡片；再点顶部搜索框可滑回中央。

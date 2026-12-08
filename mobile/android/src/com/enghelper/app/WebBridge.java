@@ -42,6 +42,7 @@ public class WebBridge {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private volatile String pendingPhotoId;
+    private volatile int statusInsetCss = 0;
     private volatile int bottomInsetCss = 0;
     private volatile String pendingExportContent;
     private volatile String pendingExportBase64;
@@ -521,15 +522,26 @@ public class WebBridge {
     }
 
     // -- insets -----------------------------------------------------------
-    void setBottomInset(int physicalPixels) {
+    void setInsets(int statusPhysicalPx, int bottomPhysicalPx) {
         float density = activity.getResources().getDisplayMetrics().density;
-        bottomInsetCss = Math.max(0, Math.round(physicalPixels / Math.max(1f, density)));
+        statusInsetCss = Math.max(0, Math.round(statusPhysicalPx / Math.max(1f, density)));
+        bottomInsetCss = Math.max(0, Math.round(bottomPhysicalPx / Math.max(1f, density)));
         reapplyInsets();
     }
 
     void reapplyInsets() {
-        evaluate("document.documentElement.style.setProperty('--nav-inset','"
-                + bottomInsetCss + "px');");
+        StringBuilder script = new StringBuilder();
+        if (statusInsetCss > 0) {
+            script.append("document.documentElement.style.setProperty('--status-inset','")
+                    .append(statusInsetCss).append("px');");
+        } else {
+            // Leave it unset so the stylesheet's env(safe-area-inset-top)
+            // fallback keeps working on devices that need cutout padding.
+            script.append("document.documentElement.style.removeProperty('--status-inset');");
+        }
+        script.append("document.documentElement.style.setProperty('--nav-inset','")
+                .append(bottomInsetCss).append("px');");
+        evaluate(script.toString());
     }
 
     // -- small utilities ---------------------------------------------------

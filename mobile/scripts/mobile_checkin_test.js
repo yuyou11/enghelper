@@ -285,6 +285,24 @@ async function answerCorrect(page) {
         replay.text.includes("还有 1 个没记住") && replay.remedy &&
         replay.again && replay.startHidden, replay);
 
+    // Android back / edge swipe from today's missed-word review must land on
+    // the stats page underneath, not close the whole recite overlay.
+    await page.click('[data-rec-act="review"]');
+    await page.waitForFunction(
+      () => document.querySelector("#reciteBody").textContent.includes("今天未记住 1 个"),
+      { timeout: 5000 });
+    const dayReviewBack = await page.evaluate(() => window.__handleBack());
+    await sleep(300);
+    const dayAfterBack = await page.evaluate(() => ({
+      phase: window.__enghelper.Recite.phase,
+      open: !document.querySelector("#reciteOverlay").classList.contains("hidden"),
+      text: document.querySelector("#reciteBody").textContent.replace(/\s+/g, " ").trim(),
+      remedy: Boolean(document.querySelector('[data-rec-act="remedy"]')),
+    }));
+    check("hardware back from today's missed-word page returns to 今日统计",
+      dayReviewBack === true && dayAfterBack.phase === "end" && dayAfterBack.open &&
+        dayAfterBack.text.includes("今日统计") && dayAfterBack.remedy, dayAfterBack);
+
     /* ------------------------------------------------- 4. remediation */
     await page.click('[data-rec-act="remedy"]');
     await page.waitForSelector('[data-rec-act="remembered"]', { timeout: 10000 });
