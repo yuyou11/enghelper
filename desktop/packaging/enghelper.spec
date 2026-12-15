@@ -5,7 +5,7 @@
 %{!?with_phrases:%define with_phrases 0}
 
 Name:           enghelper
-Version:        1.1.2
+Version:        1.1.3
 Release:        1%{?dist}
 Summary:        Offline-first English study helper with AI translation and handwriting OCR
 License:        MIT
@@ -105,6 +105,8 @@ install -m 0644 data/phrases/phrases.json data/phrases/lemmas.json \
 %endif
 
 %changelog
+* Tue Dec 15 2026 EngHelper <enghelper@example.invalid> - 1.1.3-1
+- 帮助/关于页新增 ICP 备案信息（浙ICP备2026111970号）
 * Sat Dec 05 2026 EngHelper <enghelper@example.invalid> - 1.1.2-1
 - 桌面端支持错拼模糊查找
 * Fri Dec 04 2026 EngHelper <enghelper@example.invalid> - 1.1.1-1
