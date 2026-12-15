@@ -1663,6 +1663,14 @@ select:focus,
   text-align: right;
 }
 
+.about-row a {
+  color: var(--accent);
+  font-weight: 600;
+  text-align: right;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 /* ---------- lists ---------- */
 .list {
   display: flex;

@@ -488,6 +488,7 @@ class SettingsTab(QWidget):
             "<p>词典数据来自 <a href='https://github.com/skywind3000/ECDICT'>ECDICT</a>（MIT 许可）；"
             "手写识别默认使用本地 PP-OCRv6_tiny 模型（PaddlePaddle，Apache-2.0），"
             "云端百度 OCR 可选且默认关闭；AI 翻译可接 DeepSeek、OpenCode Go 等兼容接口。</p>"
+            "<p>ICP 备案：<a href='https://beian.miit.gov.cn/'>浙ICP备2026111970号</a></p>"
         )
         layout.addWidget(view, 1)
         return page
